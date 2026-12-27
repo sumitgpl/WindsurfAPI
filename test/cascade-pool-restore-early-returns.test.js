@@ -264,7 +264,7 @@ describe('non-stream early returns restore the checked-out cascade', () => {
       assert.equal(pool.poolStats().hits, hitsBefore + 1,
         'precondition: the handler must have checked out the seeded cascade');
       assert.equal(result.status, 429, 'precondition: the admission fast-fail must have fired');
-      assert.match(String(result.body?.error?.message || ''), /账号队列耗尽/);
+      assert.match(String(result.body?.error?.message || ''), /account queue exhausted/);
       assert.equal(pool.poolStats().size, 1,
         'the fast-fail return dropped the checked-out cascade (same leak class as the other early returns)');
     } finally {

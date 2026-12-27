@@ -64,6 +64,8 @@ import {
   writeBoolField, parseFields, getField, getAllFields,
 } from './proto.js';
 import { getSystemPrompts } from './runtime-config.js';
+import { buildUserInputStep, cascadeStepTextBytes, splitTextByBytes } from './cascade-text-split.js';
+import { log } from './config.js';
 import { isUserJwtEnabled } from './windsurf-api.js';
 
 // ─── Enums ─────────────────────────────────────────────────
@@ -344,15 +346,25 @@ export function buildStartCascadeRequest(apiKey, sessionId) {
  *          v2.0.65 native tool bridge to inject "the caller already ran
  *          tool X with result Y" into the trajectory before the planner
  *          sees the next user turn. See src/cascade-native-bridge.js.
+ *          In NO_TOOL mode it also carries the rest of a long `text`, which the
+ *          server would otherwise cut. See src/cascade-text-split.js.
  */
 export function buildSendCascadeMessageRequest(apiKey, cascadeId, text, modelEnum, modelUid, sessionId, { toolPreamble, images, additionalSteps, nativeMode, nativeAllowlist, nativeEnvironment, maxOutputTokens } = {}, userJwt = null) {
   const parts = [];
+  // Vision and the native bridge run in DEFAULT mode, which has a higher cap.
+  const forceDefault = !!nativeMode || (!!images?.length && !toolPreamble);
+  const [firstText, ...restText] = forceDefault
+    ? [text]
+    : splitTextByBytes(text, cascadeStepTextBytes());
+  if (restText.length) {
+    log.info(`Cascade: long text (${Buffer.byteLength(text, 'utf8')} bytes) sent as ${restText.length + 1} steps`);
+  }
 
   // Field 1: cascade_id
   parts.push(writeStringField(1, cascadeId));
 
   // Field 2: TextOrScopeItem { text = 1 }
-  parts.push(writeMessageField(2, writeStringField(1, text)));
+  parts.push(writeMessageField(2, writeStringField(1, firstText)));
 
   // Field 3: metadata
   parts.push(writeMessageField(3, buildMetadata(apiKey, undefined, sessionId, userJwt)));
@@ -364,7 +376,7 @@ export function buildSendCascadeMessageRequest(apiKey, cascadeId, text, modelEnu
   //   - native bridge: the caller's tools[] all map onto cascade-native
   //     IDE tools and v2.0.65 wants the planner's IDE agent loop alive
   //     (see src/cascade-native-bridge.js for rationale).
-  const forceDefault = !!nativeMode || (!!images?.length && !toolPreamble);
+  // (`forceDefault` is computed above: it also decides whether text is split.)
   // v2.0.66 partition mode: when nativeMode is on AND a non-empty
   // toolPreamble was provided, the caller has unmapped tools that need
   // emulation alongside the mapped-tool native bridge. Pass toolPreamble
@@ -391,6 +403,9 @@ export function buildSendCascadeMessageRequest(apiKey, cascadeId, text, modelEnu
       parts.push(writeMessageField(6, imgMsg));
     }
   }
+
+  // Field 9, first the rest of a long text, so it directly follows field 2.
+  for (const piece of restText) parts.push(writeMessageField(9, buildUserInputStep(piece)));
 
   // Field 9: additional_steps — repeated CortexTrajectoryStep. The native
   // bridge fills this with "we already executed view_file/run_command/...

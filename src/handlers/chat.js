@@ -53,6 +53,7 @@ import { getEffectiveProxy } from '../dashboard/proxy-config.js';
 import {
   fingerprintBefore, fingerprintAfter, checkout as poolCheckout, checkin as poolCheckin,
 } from '../conversation-pool.js';
+import { markJsonResponseHint } from '../json-hint.js';
 import {
   normalizeMessagesForCascade, ToolCallStreamParser, parseToolCallsFromText, stripToolMarkupFromText,
   buildToolPreambleForProto, buildCompactToolPreambleForProto,
@@ -259,8 +260,8 @@ function poolExhaustedFailure(modelKey) {
   return {
     retryAfterMs,
     reason: temporary.allUnavailable
-      ? `所有可用账号暂时不可用，请 ${Math.ceil(retryAfterMs / 1000)} 秒后重试`
-      : `所有可用账号均已达速率限制，请 ${Math.ceil(retryAfterMs / 1000)} 秒后重试`,
+      ? `all available accounts are temporarily unavailable; retry in ${Math.ceil(retryAfterMs / 1000)} seconds`
+      : `all available accounts are rate limited; retry in ${Math.ceil(retryAfterMs / 1000)} seconds`,
   };
 }
 
@@ -322,9 +323,9 @@ function upstreamDeadlineExceededMessage(model) {
 
 function upstreamTransientErrorMessage(model, triedCount, reason = 'internal_error') {
   const detail = reason === 'cascade_transport'
-    ? 'Cascade/语言服务器 HTTP/2 流被取消'
+    ? 'Cascade/language-server HTTP/2 stream canceled'
     : 'internal_error';
-  return `${model} 上游 Windsurf Cascade 服务瞬态故障：已在 ${triedCount} 个账号上重试都收到 ${detail}。这是上游或本地语言服务器会话的瞬时问题，建议 30-60 秒后重试；若连续出现，请重启语言服务器。`;
+  return `${model} upstream Windsurf Cascade transient failure: retried on ${triedCount} account(s) and every attempt returned ${detail}. This is a transient issue in the upstream or local language-server session — retry in 30-60 seconds; if it keeps happening, restart the language server.`;
 }
 
 export function buildToolRoutingPlan(tools, { useCascade = false, modelKey = '', model = '', provider = null, route = 'chat', callerKey = '' } = {}) {
@@ -1442,7 +1443,11 @@ export function applyJsonResponseHint(messages, responseFormat) {
   if (responseFormat?.type === 'json_schema' && responseFormat?.json_schema?.schema) {
     sysContent += ' Conform to this JSON Schema:\n' + JSON.stringify(responseFormat.json_schema.schema);
   }
-  return [{ role: 'system', content: sysContent }, ...(Array.isArray(messages) ? messages : [])];
+  // The hint is kept out of the reuse key (json-hint.js), so a later turn that
+  // did not ask for JSON can resume this same cascade. Scope it to one reply so
+  // that turn does not inherit JSON-only mode (#104).
+  sysContent += '\nThese JSON rules apply to this reply only, not to later messages.';
+  return [markJsonResponseHint({ role: 'system', content: sysContent }), ...(Array.isArray(messages) ? messages : [])];
 }
 
 const CASCADE_REUSE_STRICT = process.env.CASCADE_REUSE_STRICT === '1';
@@ -1694,7 +1699,7 @@ function strictReuseRetryMs(availability) {
 }
 
 function strictReuseMessage(model, retryMs, reason = 'temporarily unavailable') {
-  return `${model} 上下文复用绑定账号暂不可用（${reason}）。为避免切换账号导致上下文丢失，请 ${Math.ceil(retryMs / 1000)} 秒后重试`;
+  return `${model} context-reuse bound account is temporarily unavailable (${reason}). To avoid losing context by switching accounts, retry in ${Math.ceil(retryMs / 1000)} seconds`;
 }
 
 function recentUserText(messages) {
@@ -4218,7 +4223,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
         headers: { 'Retry-After': String(retryAfterSec) },
         body: {
           error: {
-            message: `账号池处于配额低水位（drought mode）：所有已测账号本周配额都低于 ${summary.threshold}%，已暂时屏蔽 premium 模型 ${reqModelName}。请改用免费层模型（${freeList}…），或等周配额重置。可在 Dashboard 实验性面板关闭 droughtRestrictPremium 强制下发（会消耗最后一点配额）。`,
+            message: `Account pool is in drought mode (low quota): every measured account is below ${summary.threshold}% of its weekly quota, so the premium model ${reqModelName} is temporarily blocked. Use a free-tier model (${freeList}…) or wait for the weekly quota to reset. You can turn off the droughtRestrictPremium enforcement in the Dashboard experimental panel (doing so will consume the remaining quota).`,
             type: 'drought_mode',
             drought: {
               lowestWeeklyPercent: summary.lowestWeeklyPercent,
@@ -6063,7 +6068,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
       status: 410,
       body: {
         error: {
-          message: `模型 ${displayModel} 已被 Windsurf 上游废弃，不再可用。建议切换到当前可用模型（如 gemini-2.5-flash、claude-haiku-4-5、claude-sonnet-4-6）。`,
+          message: `Model ${displayModel} has been deprecated by the Windsurf upstream and is no longer available. Switch to a currently available model (e.g. gemini-2.5-flash, claude-haiku-4-5, claude-sonnet-4-6).`,
           type: 'model_deprecated',
         },
       },
@@ -6092,7 +6097,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
       headers: { 'Retry-After': String(retryAfterSec) },
       body: {
         error: {
-          message: `账号池处于配额低水位（drought mode）：所有账号本周配额都低于 ${summary.threshold}%，已暂时屏蔽 premium 模型 ${displayModel}。请改用免费层模型（${freeList}…），或等周配额重置。可在 Dashboard 实验性面板关闭 droughtRestrictPremium 强制下发（会消耗最后一点配额）。`,
+          message: `Account pool is in drought mode (low quota): every account is below ${summary.threshold}% of its weekly quota, so the premium model ${displayModel} is temporarily blocked. Use a free-tier model (${freeList}…) or wait for the weekly quota to reset. You can turn off the droughtRestrictPremium enforcement in the Dashboard experimental panel (doing so will consume the remaining quota).`,
           type: 'drought_mode',
           drought: {
             lowestWeeklyPercent: summary.lowestWeeklyPercent,
@@ -6145,17 +6150,17 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     }
     const availableInPool = [...counter.entries()].sort(([, a], [, b]) => b - a).slice(0, 8).map(([m]) => m);
     const remediation = hasUnprobedActive
-      ? '账号刚添加，等 10-30 秒 tier 检测完成后重试，或 dashboard 手动 Probe。'
+      ? 'Accounts were just added — retry in 10-30 seconds after tier detection completes, or run a manual Probe in the dashboard.'
       : availableInPool.length
-        ? `账号池里能用的模型：${availableInPool.join(', ')}。换其中一个，或加一个有 ${displayModel} 订阅权限的账号。`
-        : '账号池里没有任何可用模型 — 检查账号是否被封禁或全部限流。';
+        ? `Models the pool can currently serve: ${availableInPool.join(', ')}. Switch to one of them, or add an account with a ${displayModel} subscription.`
+        : 'No models are available in the account pool — check whether accounts are banned or all rate limited.';
     return {
       status: 403,
       body: {
         error: {
           message: hasUnprobedActive
-            ? `模型 ${displayModel} 暂不可用：账号刚添加还未完成 tier 检测，请稍候 10-30 秒后重试，或在 dashboard 手动点 Probe`
-            : `模型 ${displayModel} 在当前账号池中不可用（未订阅或已被封禁）`,
+            ? `Model ${displayModel} is temporarily unavailable: accounts were just added and tier detection has not finished — retry in 10-30 seconds or run a manual Probe in the dashboard`
+            : `Model ${displayModel} is not available in the current account pool (not subscribed or banned)`,
           type: hasUnprobedActive ? 'probe_pending' : 'model_not_entitled',
           remediation,
           available_in_pool: availableInPool,
@@ -6422,7 +6427,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
         return {
           status: 429,
           headers: { 'Retry-After': String(clientRetryAfterSeconds(exhausted.retryAfterMs)) },
-          body: { error: { message: `${displayModel} 账号队列耗尽: ${exhausted.reason}`, type: 'rate_limit_exceeded', retry_after_ms: clientRetryAfterSeconds(exhausted.retryAfterMs) * 1000 } },
+          body: { error: { message: `${displayModel} account queue exhausted: ${exhausted.reason}`, type: 'rate_limit_exceeded', retry_after_ms: clientRetryAfterSeconds(exhausted.retryAfterMs) * 1000 } },
         };
       }
       // GAP-2: thread the request signal into the queue wait so a disconnected
@@ -6442,17 +6447,17 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
           const tempUnavail = isAllTemporarilyUnavailable(routingModelKey);
           const rateLimited = isAllRateLimited(routingModelKey);
           const reason = tempUnavail.allUnavailable
-            ? `所有可用账号暂时不可用，请 ${Math.ceil(tempUnavail.retryAfterMs / 1000)} 秒后重试`
+            ? `all available accounts are temporarily unavailable; retry in ${Math.ceil(tempUnavail.retryAfterMs / 1000)} seconds`
             : rateLimited.allLimited
-            ? `所有可用账号均已达速率限制，请 ${Math.ceil(rateLimited.retryAfterMs / 1000)} 秒后重试`
-            : `${Math.ceil(waitMs / 1000)} 秒内没有账号变为可用 — 账号可能被速率限制或对当前模型无权限`;
+            ? `all available accounts are rate limited; retry in ${Math.ceil(rateLimited.retryAfterMs / 1000)} seconds`
+            : `no account became available within ${Math.ceil(waitMs / 1000)} seconds — accounts may be rate limited or not entitled to the current model`;
           const retryAfterMs = queueTimeoutRetryAfterMs(tempUnavail, rateLimited);
           lastErr = {
             status: (tempUnavail.allUnavailable || rateLimited.allLimited) ? 429 : 503,
             // A busy (not limited) pool also frees on the queue cadence, so the
             // 503 arm carries the same hint as the 429 arm.
             headers: { 'Retry-After': String(clientRetryAfterSeconds(retryAfterMs)) },
-            body: { error: { message: `${displayModel} 账号队列超时: ${reason}`, type: (tempUnavail.allUnavailable || rateLimited.allLimited) ? 'rate_limit_exceeded' : 'pool_exhausted', retry_after_ms: clientRetryAfterSeconds(retryAfterMs) * 1000 } },
+            body: { error: { message: `${displayModel} account queue timed out: ${reason}`, type: (tempUnavail.allUnavailable || rateLimited.allLimited) ? 'rate_limit_exceeded' : 'pool_exhausted', retry_after_ms: clientRetryAfterSeconds(retryAfterMs) * 1000 } },
           };
           // v2.0.84 (#118 0a00) — pool-wide rate limit on a high-effort
           // variant (`-max` / `-xhigh`)? Suggest the same-base lower-
@@ -6462,7 +6467,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
             const fb = pickRateLimitFallback(routingModelKey || displayModel);
             if (fb) {
               lastErr.body.error.fallback_model = fb;
-              lastErr.body.error.remediation = `池里所有账号在 ${displayModel} 上都已限流。这个 effort 变体上游限频严（每账号几十分钟滑窗），建议改用 ${fb}（同基础模型，effort 等级更低，daily quota 更宽松）。`;
+              lastErr.body.error.remediation = `All accounts in the pool are rate limited on ${displayModel}. This effort variant is tightly rate-limited upstream (tens-of-minutes sliding window per account); consider switching to ${fb} (same base model, lower effort, more generous daily quota).`;
             }
           }
         }
@@ -6735,7 +6740,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
       headers: { 'Retry-After': String(retryAfterSec) },
       body: {
         error: {
-          message: `${displayModel} 所有账号暂时不可用，请 ${retryAfterSec} 秒后重试`,
+          message: `${displayModel} all accounts are temporarily unavailable; retry in ${retryAfterSec} seconds`,
           type: 'rate_limit_exceeded',
           retry_after_ms: retryAfterSec * 1000,
         },
@@ -6747,7 +6752,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     if (rl.allLimited) {
       restoreCheckedOutReuse('rate limit');
       const retryAfterSec = clientRetryAfterSeconds(rl.retryAfterMs);
-      return { status: 429, headers: { 'Retry-After': String(retryAfterSec) }, body: { error: { message: `${displayModel} 所有账号均已达速率限制，请 ${retryAfterSec} 秒后重试`, type: 'rate_limit_exceeded', retry_after_ms: retryAfterSec * 1000 } } };
+      return { status: 429, headers: { 'Retry-After': String(retryAfterSec) }, body: { error: { message: `${displayModel} all accounts are rate limited; retry in ${retryAfterSec} seconds`, type: 'rate_limit_exceeded', retry_after_ms: retryAfterSec * 1000 } } };
     }
   }
   if (!restoreCheckedOutReuse('failed request') && reuseEntryDead) {
@@ -6880,7 +6885,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
               status: 502,
               reuseEntryInvalid: true,
               body: { error: {
-                message: `${model} 在 Cascade 上游当前不可用（返回空响应）。请换用 claude-sonnet-4.6、gemini-2.5-flash 或 glm-4.7。`,
+                message: `${model} is currently unavailable on the Cascade upstream (empty response). Try claude-sonnet-4.6, gemini-2.5-flash, or glm-4.7 instead.`,
                 type: 'upstream_model_unavailable',
               } },
             };
@@ -7395,7 +7400,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
         status: 502,
         body: {
           error: {
-            message: `${model} 在 Cascade 上游当前不可用（返回空响应）。请换用 claude-sonnet-4.6、gemini-2.5-flash 或 glm-4.7。`,
+            message: `${model} is currently unavailable on the Cascade upstream (empty response). Try claude-sonnet-4.6, gemini-2.5-flash, or glm-4.7 instead.`,
             type: 'upstream_model_unavailable',
           },
         },
@@ -7552,7 +7557,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
         status: 451,
         body: {
           error: {
-            message: `请求被上游 policy 拦截 (${model})。这不是账号问题 — 切账号也救不回来；请改 prompt 或换模型再试。原始上游消息：${err.message.slice(0, 200)}`,
+            message: `Request was blocked by the upstream policy (${model}). This is not an account issue — switching accounts will not help; change the prompt or try a different model. Original upstream message: ${err.message.slice(0, 200)}`,
             type: 'policy_blocked',
           },
         },
@@ -7565,7 +7570,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
       return {
         status: 429,
         headers: { 'Retry-After': String(Math.ceil(retryMs / 1000)) },
-        body: { error: { message: `${model} 已达速率限制，请稍后重试`, type: 'rate_limit_exceeded', retry_after_ms: retryMs } },
+        body: { error: { message: `${model} rate limit reached; please retry later`, type: 'rate_limit_exceeded', retry_after_ms: retryMs } },
       };
     }
     // LS crash on oversized payload — gRPC surfaces this as "pending stream
@@ -7581,7 +7586,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
         return {
           status: 413,
           body: { error: {
-            message: `请求过大（${Math.round(chars / 1024)}KB 输入）导致语言服务器中断。请尝试：1) 分块发送；2) 先用摘要/summarization 预处理 PDF；3) 减少历史轮数`,
+            message: `Request too large (${Math.round(chars / 1024)}KB input) caused the language server to abort. Try: 1) send the input in chunks; 2) preprocess PDFs with a summarization pass first; 3) reduce the number of history turns`,
             type: 'payload_too_large',
           } },
         };
@@ -8531,7 +8536,7 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
             const exhausted = poolExhaustedFailure(modelKey);
             if (exhausted) {
               log.info(`Chat[${reqId}]: stream pool exhausted at admission (retry_after=${exhausted.retryAfterMs}ms) → fast-fail`);
-              lastErr = Object.assign(new Error(`${model} 账号队列耗尽: ${exhausted.reason}`), {
+              lastErr = Object.assign(new Error(`${model} account queue exhausted: ${exhausted.reason}`), {
                 type: 'rate_limit_exceeded',
                 retry_after_ms: clientRetryAfterSeconds(exhausted.retryAfterMs) * 1000,
                 status: 429,
@@ -8550,12 +8555,12 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
                 const tempUnavail = isAllTemporarilyUnavailable(modelKey);
                 const rateLimited = isAllRateLimited(modelKey);
                 const reason = tempUnavail.allUnavailable
-                  ? `所有可用账号暂时不可用，请 ${Math.ceil(tempUnavail.retryAfterMs / 1000)} 秒后重试`
+                  ? `all available accounts are temporarily unavailable; retry in ${Math.ceil(tempUnavail.retryAfterMs / 1000)} seconds`
                   : rateLimited.allLimited
-                  ? `所有可用账号均已达速率限制，请 ${Math.ceil(rateLimited.retryAfterMs / 1000)} 秒后重试`
-                  : `${Math.ceil(budgetWaitMs(budget, QUEUE_MAX_WAIT_MS) / 1000)} 秒内没有账号变为可用 — 账号可能被速率限制或对当前模型无权限`;
+                  ? `all available accounts are rate limited; retry in ${Math.ceil(rateLimited.retryAfterMs / 1000)} seconds`
+                  : `no account became available within ${Math.ceil(budgetWaitMs(budget, QUEUE_MAX_WAIT_MS) / 1000)} seconds — accounts may be rate limited or not entitled to the current model`;
                 lastErr = Object.assign(
-                  new Error(`${model} 账号队列超时: ${reason}`),
+                  new Error(`${model} account queue timed out: ${reason}`),
                   {
                     type: (tempUnavail.allUnavailable || rateLimited.allLimited) ? 'rate_limit_exceeded' : 'pool_exhausted',
                     // The gate can still rewrite the status pre-content; carry a
@@ -8571,7 +8576,7 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
                   const fb = pickRateLimitFallback(modelKey || model);
                   if (fb) {
                     lastErr.fallback_model = fb;
-                    lastErr.remediation = `池里所有账号在 ${model} 上都已限流。这个 effort 变体上游限频严，建议改用 ${fb}（同基础模型，effort 等级更低）。`;
+                    lastErr.remediation = `All accounts in the pool are rate limited on ${model}. This effort variant is tightly rate-limited upstream; consider switching to ${fb} (same base model, lower effort).`;
                   }
                 }
               }
@@ -9115,7 +9120,13 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
             // pooled in P1: the retry that resumed it may not be the client
             // that owns the next turn, and the pool key is fingerprint-based.
             if (!resumeAttempt && reuseEnabled && cascadeResult?.cascadeId && (accText || collectedToolCalls.length)) {
-              const turnComplete = appendAssistantTurn(messages, accText, collectedToolCalls);
+              // Key the turn by the text the client receives: JSON output is
+              // shaped just before it is flushed below, and the raw (fenced)
+              // text would never match the history the client sends back.
+              const deliveredText = wantJson && accText && !usedNativeReadUrlFallback
+                ? stabilizeJsonPayload(accText, messages)
+                : accText;
+              const turnComplete = appendAssistantTurn(messages, deliveredText, collectedToolCalls);
               const fpAfter = fingerprintAfter(turnComplete, modelKey, callerKey, fpOpts);
               const ttlHint = ttlHintFromCachePolicy(cachePolicy);
               // This pool is only a reusable-description Map, not an account
@@ -9592,9 +9603,9 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
             : poolTimedOut
             ? sanitizeText(lastErr?.message || 'account pool timed out')
             : temporaryUnavailable.allUnavailable
-            ? `${model} 所有账号暂时不可用，请 ${Math.ceil(temporaryUnavailable.retryAfterMs / 1000)} 秒后重试`
+            ? `${model} all accounts are temporarily unavailable; retry in ${Math.ceil(temporaryUnavailable.retryAfterMs / 1000)} seconds`
             : rl.allLimited
-            ? `${model} 所有账号均已达速率限制，请 ${Math.ceil(rl.retryAfterMs / 1000)} 秒后重试`
+            ? `${model} all accounts are rate limited; retry in ${Math.ceil(rl.retryAfterMs / 1000)} seconds`
             : sanitizeText(lastErr?.message || 'no accounts');
           return { temporaryUnavailable, allInternal, poolExhausted, poolTimedOut, deadlineExceeded, errMsg, cascadeTerminal };
         }) || {

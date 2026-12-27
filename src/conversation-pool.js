@@ -25,6 +25,7 @@
  */
 
 import { createHash } from 'crypto';
+import { isJsonResponseHint } from './json-hint.js';
 
 function positiveIntEnv(name, fallback) {
   const n = parseInt(process.env[name] || '', 10);
@@ -414,7 +415,9 @@ function systemDigest(messages) {
   // since the audit found that "default exclude system" caused silent
   // cross-system reuse.
   if (process.env.CASCADE_REUSE_HASH_SYSTEM === '0') return '';
-  const sys = messages.filter(m => m?.role === 'system');
+  // The proxy's own JSON hint is per-request and never part of the caller's
+  // history, so it must not decide which conversation this is.
+  const sys = messages.filter(m => m?.role === 'system' && !isJsonResponseHint(m));
   if (!sys.length) return '';
   // v2.0.61 (#111) — apply normalizeSystemPromptForHash to each text
   // block so dynamic chunks (today's date / cwd / session id / ISO ts /

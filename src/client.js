@@ -13,6 +13,7 @@ import { execSync } from 'child_process';
 import { dirname } from 'node:path';
 import { log } from './config.js';
 import { extractImages } from './image.js';
+import { isJsonResponseHint } from './json-hint.js';
 import { bumpCascadeImage } from './cascade-image-metrics.js';
 import { closeSessionForPort, grpcFrame, grpcUnary, grpcStream } from './grpc.js';
 import { beginLsUse, endLsUse, getLsEntryByPort } from './langserver.js';
@@ -1353,6 +1354,13 @@ export class WindsurfClient {
         images = currentSpent.kept;
         reportCascadeImageCurrentDrops(currentSpent.dropped);
         if (!isResume && sysText) text = sysText + '\n\n' + text;
+        // A resumed cascade already holds the caller's system prompt, but not
+        // the JSON hint: that one belongs to this request only and is excluded
+        // from the reuse key, so it has to travel with the new message.
+        if (isResume) {
+          const jsonHint = systemMsgs.filter(isJsonResponseHint).map(m => contentToString(m.content)).join('\n').trim();
+          if (jsonHint) text = escapeHistoryTags(jsonHint) + '\n\n' + text;
+        }
       } else {
         const maxHistoryBytes = cascadeHistoryBudget(modelUid);
         // Vision gate: Cascade only renders field 6 in DEFAULT planner mode,
