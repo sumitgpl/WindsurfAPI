@@ -41,6 +41,7 @@ async function dashboard(html, locale, saveResult) {
     ...Object.values(inputIds),
     'credentials-apikey-source', 'credentials-apikey-masked',
     'credentials-dashboardpw-source', 'credentials-dashboardpw-status',
+    'credentials-newkey', 'credentials-newkey-value',
     'modal-container', 'toast-stack',
   ].map(id => [id, element()]));
   const requests = [];
@@ -48,6 +49,7 @@ async function dashboard(html, locale, saveResult) {
   const clearedIntervals = [];
   let reloads = 0;
   const browser = {
+    crypto: globalThis.crypto,
     addEventListener() {},
     confirm: () => true,
     document: {
@@ -88,6 +90,13 @@ async function dashboard(html, locale, saveResult) {
   return {
     App, nodes, storage, requests, timers, clearedIntervals,
     reloads: () => reloads,
+    async regenerate(answer) {
+      assert.ok(html.includes('onclick="App.regenerateApiKey()"'), 'the button must call the handler');
+      const running = runInContext('App.regenerateApiKey()', context);
+      nodes['modal-container'].children.at(-1).querySelector(`[data-act=${answer}]`).onclick();
+      await running;
+      await setImmediate();
+    },
     async save(field) {
       const handler = `App.saveCredential('${field}')`;
       assert.ok(html.includes(`onclick="${handler}"`), 'the save button must call the handler');
@@ -171,3 +180,32 @@ for (const [skin, file] of [['Modern', 'index.html'], ['Sketch', 'index-sketch.h
     }
   }
 }
+
+const modern = readFileSync(new URL('index.html', dashboardRoot), 'utf8');
+const shownKey = page => (page.nodes['credentials-newkey'].style.display === 'flex'
+  ? page.nodes['credentials-newkey-value'].value : null);
+
+test('Regenerate saves a new random key and shows it until another one is saved', async () => {
+  const page = await dashboard(modern, 'en', () => Response.json(applied));
+  await page.regenerate('ok');
+  const first = page.requests[0].body.apiKey;
+  assert.match(first, /^sk-[0-9a-f]{48}$/);
+  assert.equal(shownKey(page), first);
+  await page.regenerate('ok');
+  const second = page.requests.filter(r => r.method === 'PUT')[1].body.apiKey;
+  assert.notEqual(second, first);
+  assert.equal(shownKey(page), second);
+  await page.save('apiKey');
+  assert.equal(shownKey(page), null);
+  assert.equal(page.nodes['credentials-newkey-value'].value, '');
+});
+
+test('Regenerate changes nothing when cancelled, and shows no key when the save fails', async () => {
+  const cancelled = await dashboard(modern, 'en', () => Response.json(applied));
+  await cancelled.regenerate('cancel');
+  assert.deepEqual(cancelled.requests, []);
+  assert.equal(shownKey(cancelled), null);
+  const failed = await dashboard(modern, 'en', () => Response.json(failure, { status: 500 }));
+  await failed.regenerate('ok');
+  assert.equal(shownKey(failed), null);
+});

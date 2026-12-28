@@ -36,6 +36,7 @@ import { resolveClineCompat, stripClineNamespace } from './handlers/cline-compat
 import { resolveCcCompat, stripCcNamespace } from './handlers/cc-compat.js';
 import { isExperimentalEnabled, getBackendSwitch } from './runtime-config.js';
 import { resolveModel, getModelInfo } from './models.js';
+import { isModelAlias, onlyModelAliases } from './model-aliases.js';
 import { handleDashboardApi, preflightDashboardRequest, parseProxyUrl, validateProxyHost, verifyAdminRequest, validateDashboardRequestHost, credStoreGateOpen } from './dashboard/api.js';
 import { recordRequest, updateRequest } from './dashboard/request-ring.js';
 import {
@@ -911,7 +912,8 @@ async function route(req, res, scope) {
   if (path.startsWith('/v1/models/') && method === 'GET') {
     const rawId = decodeURIComponent(path.slice('/v1/models/'.length));
     const modelKey = resolveModel(rawId);
-    const info = getModelInfo(modelKey);
+    const isAlias = isModelAlias(rawId);
+    const info = isAlias ? { name: rawId } : onlyModelAliases() ? null : getModelInfo(modelKey);
     if (!info) {
       return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: `Model ${rawId} not found` } });
     }

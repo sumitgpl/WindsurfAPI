@@ -724,6 +724,12 @@
         "title": "设置",
         "desc": "Devin 相关开关的实际生效值与来源；写入入口在全局设置页。配额/按量策略可直接在此保存。"
       }
+    },
+    "modelAliases": {
+      "title": "自定义模型名",
+      "desc": "给 Windsurf 模型起自己的名字。客户端使用自定义名，请求由所选模型处理。修改对下一次请求生效。",
+      "onlyTitle": "只显示并只允许自定义名",
+      "onlyHint": "客户端看不到也不能使用真实模型名。上方的访问策略仍按真实模型生效。"
     }
   },
   "help": {
@@ -842,6 +848,19 @@
     "lastName": {
       "label": "姓氏 / Last Name（可选）",
       "placeholder": "Doe"
+    },
+    "aliasName": {
+      "label": "自定义名",
+      "placeholder": "例如 bitsflow-coder"
+    },
+    "aliasTarget": {
+      "label": "Windsurf 模型",
+      "pick": "选择模型",
+      "hint": "跟随上方的访问策略。",
+      "unusable": "灰色的已勾选模型无法在当前服务器运行。请在模型清单中勾选其他模型。",
+      "off": "不可用",
+      "offHint": "访问策略或当前服务器不允许该模型，使用此名字的请求会失败。",
+      "unusableOption": "{{model}}（当前服务器无法运行）"
     }
   },
   "table": {
@@ -904,7 +923,8 @@
       "accountStats": "暂无账号统计数据",
       "banList": "暂无异常账号",
       "models": "没有符合的模型",
-      "credits": "加载中…"
+      "credits": "加载中…",
+      "modelAliases": "暂无自定义名"
     }
   },
   "card": {
@@ -1135,11 +1155,18 @@
     "saved": "已保存",
     "set": "已设置",
     "unset": "未设置",
-    "apiKeyHint": "改完后所有 chat 客户端要换成新 KEY；旧 KEY 立即失效。",
+    "apiKeyHint": "此处保存的 KEY 会代替 .env 中的 KEY。改完后所有 chat 客户端要换成新 KEY；旧 KEY 立即失效。",
     "dashboardPwHint": "用 scrypt 派生哈希存盘；改完之后会自动登出当前会话，需要用新密码重登。",
     "bruteForceHint": "为防暴破：同一 IP 连续 5 次 dashboard 登录失败会被锁 30 分钟（v2.0.56 起）。",
     "confirmSave": "改完之后旧值立即失效，要继续吗？",
-    "confirmClear": "清除运行时覆盖，回退 .env 值？"
+    "confirmClear": "清除运行时覆盖，回退 .env 值？",
+    "regenerate": "重新生成",
+    "newKey": "新 API KEY",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "复制失败，请选中 KEY 后手动复制。",
+    "newKeyHint": "请现在复制：离开或刷新本页后将不再显示完整 KEY。",
+    "confirmRegenerate": "将用新的随机 KEY 替换当前 KEY。使用旧 KEY 的应用在换成新 KEY 之前都无法使用。要继续吗？"
   },
   "confirm": {
     "typeToConfirm": "输入 {{text}} 以确认",
@@ -1167,7 +1194,10 @@
     "rollbackDesc": "系统会先核验回滚目标与本地安全状态，再执行 git reset 和重启。若存在本地修改，会在暂存前再次征求确认。",
     "rollbackDirtyTitle": "需要先保护本地修改",
     "rollbackDirtyHint": "以下路径存在本地修改：<br>{{files}}<br>仅在确认要暂存这些修改并继续回滚时执行。暂存副本仍可恢复。",
-    "rollbackDirtyOk": "暂存修改并回滚"
+    "rollbackDirtyOk": "暂存修改并回滚",
+    "removeModelAliasTitle": "删除这个名字？",
+    "removeModelAliasDesc": "使用“{{name}}”的客户端会收到“模型不存在”错误。",
+    "removeLastModelAliasDesc": "这是最后一个名字，因此“只显示并只允许自定义名”也会关闭。客户端将重新看到并可使用真实模型名。"
   },
   "modal": {
     "blockedModels": {
@@ -1904,7 +1934,10 @@
       "refreshFailed": "刷新余额失败",
       "refreshing": "正在刷新余额...",
       "allRefreshed": "余额刷新完成：{{ok}} 成功 / {{fail}} 失败"
-    }
+    },
+    "modelAliasSaved": "自定义名已保存",
+    "modelAliasRemoved": "自定义名已删除",
+    "modelAliasOnlyUpdated": "可见性已更新"
   },
   "notify": {
     "pool": {
@@ -2096,7 +2129,15 @@
     "ERR_REAUTH_DEVIN_PORTAL_URL": "这是 Devin 门户地址。可在门户登录，再向网关管理员取得兼容的替换凭据。",
     "ERR_REAUTH_DEVIN_API_CREDENTIAL": "Devin API 密钥用于 Devin API。恢复此网关需要受支持的 Connect 会话凭据。",
     "ERR_REAUTH_REDIRECT_REJECTED": "上游拒绝了旧回调（Invalid redirect URI）。自动恢复需要登记回调。已有兼容替换凭据可在这里粘贴。",
-    "ERR_REAUTH_CALLBACK_FAILED": "上游没有完成回调。请向网关管理员取得兼容的替换凭据。"
+    "ERR_REAUTH_CALLBACK_FAILED": "上游没有完成回调。请向网关管理员取得兼容的替换凭据。",
+    "ERR_ALIAS_NAME_INVALID": "请使用 1-64 个字母、数字、点、连字符或下划线，并以字母或数字开头",
+    "ERR_ALIAS_NAME_TAKEN": "该名字已属于真实模型",
+    "ERR_ALIAS_TARGET_UNKNOWN": "该模型未知，或当前服务器无法使用。请从列表中选择。",
+    "ERR_ALIAS_NOT_FOUND": "该名字已不存在",
+    "ERR_ALIAS_ONLY_NEEDS_NAME": "只允许自定义名时，至少需要保留一个名字",
+    "ERR_ALIAS_LIMIT": "已达到 200 个名字的上限",
+    "ERR_ALIAS_SAVE_FAILED": "修改无法写入磁盘，未生效",
+    "ERR_ALIAS_TARGET_NOT_ALLOWED": "访问策略不允许该模型"
   },
   "footer": {
     "version": "版本",

@@ -3823,8 +3823,14 @@ tbody tr:hover td { background: var(--surface-2); }
             <input type="password" class="input" id="credentials-apikey-input" data-i18n-placeholder="credentials.apiKeyPlaceholder" placeholder="新 API_KEY（≥ 8 字符；留空清除运行时覆盖）" style="flex:1;min-width:240px">
             <button class="btn btn-outline btn-sm" onclick="App.toggleApiKeyVisibility()" data-i18n="credentials.show">显示/隐藏</button>
             <button class="btn btn-primary btn-sm" onclick="App.saveCredential('apiKey')" data-i18n="credentials.save">保存</button>
+            <button class="btn btn-outline btn-sm" onclick="App.regenerateApiKey()" data-i18n="credentials.regenerate">重新生成</button>
           </div>
-          <div class="text-sm text-muted" data-i18n="credentials.apiKeyHint">改完后所有 chat 客户端要换成新 KEY；旧 KEY 立即失效。</div>
+          <div id="credentials-newkey" style="display:none;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="text" class="input" id="credentials-newkey-value" readonly data-i18n-aria-label="credentials.newKey" aria-label="新 KEY" onclick="this.select()" style="flex:1;min-width:240px;font-family:monospace">
+            <button class="btn btn-primary btn-sm" onclick="App.copyNewApiKey()" data-i18n="credentials.copy">复制</button>
+            <div class="text-sm" style="flex-basis:100%" data-i18n="credentials.newKeyHint">请现在复制：离开或刷新本页后将不再显示完整 KEY。</div>
+          </div>
+          <div class="text-sm text-muted" data-i18n="credentials.apiKeyHint">此处保存的 KEY 会代替 .env 中的 KEY。改完后所有 chat 客户端要换成新 KEY；旧 KEY 立即失效。</div>
         </div>
         <div style="padding:12px;background:var(--surface-2);border-radius:var(--radius);display:grid;gap:8px">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -3879,6 +3885,45 @@ tbody tr:hover td { background: var(--surface-2); }
           <label class="field-label" data-i18n="field.defaultModel.label">默认模型</label>
           <input id="model-default" class="input" data-i18n-placeholder="field.defaultModel.placeholder" placeholder="留空则拒绝清单外请求" onchange="App.setDefaultModel(this.value)">
           <div class="field-hint" data-i18n="field.defaultModel.hint">清单外的模型请求会改用此模型，而不是被拒绝。留空表示拒绝（默认）。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div>
+          <div class="section-title" data-i18n="section.modelAliases.title">自定义模型名</div>
+          <div class="section-desc" data-i18n="section.modelAliases.desc">给 Windsurf 模型起自己的名字。客户端使用自定义名，请求由所选模型处理。修改对下一次请求生效。</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;padding:12px;background:var(--surface-2);border-radius:var(--radius)">
+          <label class="switch">
+            <input type="checkbox" id="model-alias-only" data-i18n-aria-label="section.modelAliases.onlyTitle" aria-label="只显示并只允许自定义名" onchange="App.setOnlyModelAliases(this.checked)">
+            <span class="switch-slider"></span>
+          </label>
+          <div>
+            <div style="font-weight:500" data-i18n="section.modelAliases.onlyTitle">只显示并只允许自定义名</div>
+            <div class="text-sm text-muted" data-i18n="section.modelAliases.onlyHint">客户端看不到也不能使用真实模型名。上方的访问策略仍按真实模型生效。</div>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label class="field-label" for="model-alias-name" data-i18n="field.aliasName.label">自定义名</label>
+            <input id="model-alias-name" class="input" maxlength="64" autocomplete="off" data-i18n-placeholder="field.aliasName.placeholder" placeholder="例如 bitsflow-coder">
+          </div>
+          <div class="field">
+            <label class="field-label" for="model-alias-target" data-i18n="field.aliasTarget.label">Windsurf 模型</label>
+            <select id="model-alias-target" class="select"></select>
+          </div>
+          <div class="field-row-actions"><button class="btn btn-primary" onclick="App.saveModelAlias()" data-i18n="action.save">保存</button></div>
+        </div>
+        <div class="field-hint" id="model-alias-target-hint"></div>
+        <div class="table-wrap mt-4">
+          <table>
+            <thead><tr><th data-i18n="field.aliasName.label">自定义名</th><th data-i18n="field.aliasTarget.label">Windsurf 模型</th><th></th></tr></thead>
+            <tbody id="model-alias-rows"></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -12254,10 +12299,12 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
 
   // ─── Models ──────────────────────────────────
   async loadModels() {
-    const [modelData, accessData] = await Promise.all([
+    const [modelData, accessData, aliasData] = await Promise.all([
       this.api('GET', '/models'),
       this.api('GET', '/model-access'),
+      this.api('GET', '/model-aliases'),
     ]);
+    if (aliasData?.success !== false) this.renderModelAliases(aliasData);
     if (modelData?.success === false || accessData?.success === false) return;
     this.allModels = modelData.models || [];
     this.modelAccessConfig = accessData.mode ? accessData : { mode: 'all', list: [], defaultModel: '' };
@@ -12444,7 +12491,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
 
   async setModelMode(mode) {
     const r = await this.api('PUT', '/model-access', { mode });
-    this.modelAccessOutcome(r, 'toast.modeUpdated');
+    if (this.modelAccessOutcome(r, 'toast.modeUpdated')) this.loadModelAliases();
   },
 
   async setDefaultModel(value) {
@@ -12456,12 +12503,85 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
   async toggleModelInList(modelId) {
     const inList = this.modelAccessConfig.list.includes(modelId);
     const r = await this.api('POST', inList ? '/model-access/remove' : '/model-access/add', { model: modelId });
-    this.modelAccessOutcome(r);
+    if (this.modelAccessOutcome(r)) this.loadModelAliases();
   },
 
   async removeModelFromList(modelId) {
     const r = await this.api('POST', '/model-access/remove', { model: modelId });
-    this.modelAccessOutcome(r);
+    if (this.modelAccessOutcome(r)) this.loadModelAliases();
+  },
+
+  // ─── Operator model names ────────────────────
+  renderModelAliases(data) {
+    if (!Array.isArray(data?.aliases)) return;
+    document.getElementById('model-alias-only').checked = data.only === true;
+    const targets = data.targets || [];
+    this.modelAliasTargets = targets;
+    this.modelAliasUnusable = data.unusable || [];
+    this.fillModelAliasTargets(document.getElementById('model-alias-target').value);
+    document.getElementById('model-alias-target-hint').textContent =
+      I18n.t(this.modelAliasUnusable.length ? 'field.aliasTarget.unusable' : 'field.aliasTarget.hint');
+    document.getElementById('model-alias-rows').innerHTML = data.aliases.map(a => `
+      <tr>
+        <td>${this.esc(a.name)}</td>
+        <td>${this.esc(a.target)}${targets.includes(a.target) ? '' : ` <span class="chip-badge paid" title="${this.esc(I18n.t('field.aliasTarget.offHint'))}">${I18n.t('field.aliasTarget.off')}</span>`}</td>
+        <td style="text-align:right">
+          <button class="btn btn-ghost btn-sm" onclick="App.editModelAlias('${this.escJsAttr(a.name)}','${this.escJsAttr(a.target)}')">${I18n.t('action.edit')}</button>
+          <button class="btn btn-ghost btn-sm" onclick="App.removeModelAlias('${this.escJsAttr(a.name)}')">${I18n.t('action.delete')}</button>
+        </td>
+      </tr>`).join('') || `<tr class="empty-row"><td colspan="3">${I18n.t('table.empty.modelAliases')}</td></tr>`;
+  },
+
+  // Keeps the current choice only while the policy still offers it.
+  fillModelAliasTargets(selected) {
+    const field = document.getElementById('model-alias-target');
+    field.innerHTML = `<option value="">${I18n.t('field.aliasTarget.pick')}</option>`
+      + (this.modelAliasTargets || []).map(m => `<option value="${this.esc(m)}">${this.esc(m)}</option>`).join('')
+      + (this.modelAliasUnusable || []).map(m => `<option value="" disabled>${this.esc(I18n.t('field.aliasTarget.unusableOption', { model: m }))}</option>`).join('');
+    field.value = (this.modelAliasTargets || []).includes(selected) ? selected : '';
+  },
+
+  async loadModelAliases() {
+    const data = await this.api('GET', '/model-aliases');
+    if (data?.success !== false) this.renderModelAliases(data);
+  },
+
+  editModelAlias(name, target) {
+    document.getElementById('model-alias-name').value = name;
+    this.fillModelAliasTargets(target);
+    document.getElementById('model-alias-target').focus();
+  },
+
+  async saveModelAlias() {
+    const nameEl = document.getElementById('model-alias-name');
+    const targetEl = document.getElementById('model-alias-target');
+    const r = await this.api('POST', '/model-aliases', { name: nameEl.value.trim(), target: targetEl.value });
+    this.renderModelAliases(r);
+    if (r?.success !== true) return;
+    nameEl.value = '';
+    targetEl.value = '';
+    this.toast(I18n.t('toast.modelAliasSaved'));
+  },
+
+  async removeModelAlias(name) {
+    // The last name cannot go while only your names are allowed, so say what else changes.
+    const endOnly = document.getElementById('model-alias-only').checked
+      && document.querySelectorAll('#model-alias-rows tr').length === 1;
+    const desc = I18n.t('confirm.removeModelAliasDesc', { name })
+      + (endOnly ? ' ' + I18n.t('confirm.removeLastModelAliasDesc') : '');
+    const ok = await this.confirm(I18n.t('confirm.removeModelAliasTitle'), desc, { danger: true, okText: I18n.t('action.delete') });
+    if (!ok) return;
+    const r = await this.api('POST', '/model-aliases/remove', { name, endOnly });
+    this.renderModelAliases(r);
+    if (r?.success === true) this.toast(I18n.t('toast.modelAliasRemoved'));
+  },
+
+  async setOnlyModelAliases(only) {
+    const r = await this.api('PUT', '/model-aliases', { only });
+    if (r?.success === true) this.toast(I18n.t('toast.modelAliasOnlyUpdated'));
+    // No server answer: put the switch back where it was.
+    else if (!Array.isArray(r?.aliases)) document.getElementById('model-alias-only').checked = !only;
+    this.renderModelAliases(r);
   },
 
   // ─── Proxy ───────────────────────────────────
@@ -14686,6 +14806,9 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
 
   // ─── Credentials (v2.0.56) ──────────────────────────────────
   async loadCredentials() {
+    // A key shown by regenerateApiKey() goes away on the next save or visit.
+    document.getElementById('credentials-newkey').style.display = 'none';
+    document.getElementById('credentials-newkey-value').value = '';
     try {
       const d = await this.api('GET', '/settings/credentials');
       // Do not relabel a live credential as "unset" because the read failed (#257).
@@ -14710,10 +14833,35 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
     el.type = el.type === 'password' ? 'text' : 'password';
   },
 
-  async saveCredential(field) {
+  // The key is made in the browser and saved like a typed one, so the server
+  // still never sends a full key back. It is shown here once, to be copied.
+  async regenerateApiKey() {
+    const key = 'sk-' + Array.from(crypto.getRandomValues(new Uint8Array(24)),
+      b => b.toString(16).padStart(2, '0')).join('');
+    if (!await this.saveCredential('apiKey', key)) return;
+    document.getElementById('credentials-newkey-value').value = key;
+    document.getElementById('credentials-newkey').style.display = 'flex';
+  },
+
+  async copyNewApiKey() {
+    const el = document.getElementById('credentials-newkey-value');
+    el.select();
+    try {
+      // The clipboard API is missing on plain http:// addresses other than localhost.
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(el.value);
+      else if (!document.execCommand('copy')) throw new Error('copy');
+      this.toast(I18n.t('credentials.copied'), 'success');
+    } catch {
+      this.toast(I18n.t('credentials.copyFailed'), 'error');
+    }
+  },
+
+  // `generated` is a key made by regenerateApiKey(); otherwise the typed value
+  // is saved. Resolves to true once the new value is live.
+  async saveCredential(field, generated = null) {
     const inputId = field === 'apiKey' ? 'credentials-apikey-input' : 'credentials-dashboardpw-input';
     const el = document.getElementById(inputId);
-    const value = el.value;
+    const value = generated ?? el.value;
     const labelMap = {
       apiKey: I18n.t('credentials.apiKey') || 'API_KEY',
       dashboardPassword: I18n.t('credentials.dashboardPassword') || 'Dashboard password',
@@ -14723,10 +14871,11 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
       labelMap[field],
       cleared
         ? (I18n.t('credentials.confirmClear') || 'Clear runtime override and fall back to .env value?')
-        : (I18n.t('credentials.confirmSave') || 'After saving, the old value stops working immediately. Continue?'),
-      { okText: I18n.t('credentials.save') || 'Save' }
+        : generated ? I18n.t('credentials.confirmRegenerate')
+          : (I18n.t('credentials.confirmSave') || 'After saving, the old value stops working immediately. Continue?'),
+      { okText: generated ? I18n.t('credentials.regenerate') : (I18n.t('credentials.save') || 'Save') }
     );
-    if (!okConfirm) return;
+    if (!okConfirm) return false;
     try {
       const r = await this.api('PUT', '/settings/credentials', { [field]: value }, { notify: false });
       // The API wrapper returns failure envelopes as values. Publication is
@@ -14737,7 +14886,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
       if (!applied) {
         const error = typeof r?.error === 'string' ? r.error : (r?.error?.message || 'ERR_CREDENTIAL_NOT_APPLIED');
         this.toast(I18n.t('toast.saveFailed', { error }), 'error');
-        return;
+        return false;
       }
 
       el.value = '';
@@ -14764,11 +14913,13 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
         this.stopAllPolls();
         // Let the operator read an applied-with-warning result before re-login.
         setTimeout(() => location.reload(), notices.length ? 8000 : 800);
-        return;
+        return true;
       }
       this.loadCredentials();
+      return true;
     } catch (e) {
       this.toast(I18n.t('toast.saveFailed', { error: e.message || '' }), 'error');
+      return false;
     }
   },
 

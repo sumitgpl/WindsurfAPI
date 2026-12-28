@@ -170,8 +170,8 @@ test('the actual outer wrapper captures the original key before the inner mutate
   const original = structuredClone(body);
   const expected = h.cache.cacheKey(original, 'session:synthetic');
   let captured;
-  const api = evaluate(functionText(readSource('src/handlers/chat.js'), 'handleChatCompletions'),
-    ['handleChatCompletions'], {
+  const api = evaluate(functionText(readSource('src/handlers/chat.js'), 'chatCompletions'),
+    ['chatCompletions'], {
       cacheKey: h.cacheKey, newTraceId: () => 'trace', traceEnabled: () => false,
       shouldAutoFallback: () => false,
       cascadeCacheIdentity: () => undefined,
@@ -181,7 +181,7 @@ test('the actual outer wrapper captures the original key before the inner mutate
         return { status: 200, body: { value: 'unchanged' } };
       },
     });
-  assert.deepEqual(plain(await api.handleChatCompletions(original, { callerKey: 'session:synthetic' })),
+  assert.deepEqual(plain(await api.chatCompletions(original, { callerKey: 'session:synthetic' })),
     { status: 200, body: { value: 'unchanged' } });
   assert.equal(captured, expected);
   assert.match(readSource('src/handlers/chat.js'),

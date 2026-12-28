@@ -724,6 +724,12 @@
         "title": "Settings",
         "desc": "Effective values and sources of the Devin switches; the write path stays on the Settings page. Quota/on-demand policy can be saved here."
       }
+    },
+    "modelAliases": {
+      "title": "Your Model Names",
+      "desc": "Give a Windsurf model your own name. Clients send your name and the request runs on the model you choose. Changes apply to the next request.",
+      "onlyTitle": "Show and allow only your names",
+      "onlyHint": "Clients cannot see or use the real model names. The Access Policy above still applies to the real models."
     }
   },
   "help": {
@@ -842,6 +848,19 @@
     "lastName": {
       "label": "Last Name (optional)",
       "placeholder": "Doe"
+    },
+    "aliasName": {
+      "label": "Your name",
+      "placeholder": "e.g. bitsflow-coder"
+    },
+    "aliasTarget": {
+      "label": "Windsurf model",
+      "pick": "Choose a model",
+      "hint": "Follows the Access Policy above.",
+      "unusable": "Your ticked models that are greyed out cannot run on this server. Tick others under Allowed Models.",
+      "off": "not available",
+      "offHint": "The Access Policy or this server does not allow this model, so requests to this name fail.",
+      "unusableOption": "{{model}} (cannot run on this server)"
     }
   },
   "table": {
@@ -904,7 +923,8 @@
       "probeFailed": "Check failed",
       "noRequestData": "No request data",
       "noAccountRequestData": "No account-level request data",
-      "noData": "No data"
+      "noData": "No data",
+      "modelAliases": "No names yet"
     }
   },
   "card": {
@@ -1135,11 +1155,18 @@
     "saved": "Saved",
     "set": "set",
     "unset": "unset",
-    "apiKeyHint": "After saving, every chat client must use the new KEY; the old KEY stops working immediately.",
+    "apiKeyHint": "A key saved here is used instead of the one in .env. After saving, every chat client must use the new KEY; the old KEY stops working immediately.",
     "dashboardPwHint": "Stored as a scrypt hash; the current session will be signed out and you'll need to log in again with the new password.",
     "bruteForceHint": "Brute-force guard: same IP gets locked for 30 minutes after 5 failed dashboard logins (since v2.0.56).",
     "confirmSave": "After saving, the old value stops working immediately. Continue?",
-    "confirmClear": "Clear the runtime override and fall back to the .env value?"
+    "confirmClear": "Clear the runtime override and fall back to the .env value?",
+    "regenerate": "Regenerate",
+    "newKey": "New API key",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Could not copy. Select the key and copy it yourself.",
+    "newKeyHint": "Copy it now. The full key is not shown again after you reload or leave this page.",
+    "confirmRegenerate": "A new random key will replace the current one. Every app using the old key stops working until you give it the new key. Continue?"
   },
   "confirm": {
     "typeToConfirm": "Type {{text}} to confirm",
@@ -1167,7 +1194,10 @@
     "rollbackDesc": "The rollback target and local safety state will be checked before git reset and restart. If local changes exist, you will be asked before they are stashed.",
     "rollbackDirtyTitle": "Local changes must be preserved first",
     "rollbackDirtyHint": "The following paths have local changes:<br>{{files}}<br>Continue only if you want to stash them and roll back. The stash remains recoverable.",
-    "rollbackDirtyOk": "Stash Changes & Roll Back"
+    "rollbackDirtyOk": "Stash Changes & Roll Back",
+    "removeModelAliasTitle": "Delete this name?",
+    "removeModelAliasDesc": "Clients using \"{{name}}\" will get a \"model does not exist\" error.",
+    "removeLastModelAliasDesc": "This is your last name, so \"Show and allow only your names\" will be turned off too. Clients will see and can use the real model names again."
   },
   "modal": {
     "blockedModels": {
@@ -1904,7 +1934,10 @@
       "refreshFailed": "Failed to refresh credits",
       "refreshing": "Refreshing credits...",
       "allRefreshed": "All account credits refreshed: {{ok}} success / {{fail}} failed"
-    }
+    },
+    "modelAliasSaved": "Name saved",
+    "modelAliasRemoved": "Name deleted",
+    "modelAliasOnlyUpdated": "Visibility updated"
   },
   "notify": {
     "pool": {
@@ -2096,7 +2129,15 @@
     "ERR_REAUTH_DEVIN_PORTAL_URL": "This is the Devin portal address. Sign in there if needed, then obtain a compatible replacement credential from the gateway administrator.",
     "ERR_REAUTH_DEVIN_API_CREDENTIAL": "A Devin API key is for the Devin API. This gateway recovery needs a compatible Connect session credential.",
     "ERR_REAUTH_REDIRECT_REJECTED": "The provider rejected the legacy callback (Invalid redirect URI). Automatic recovery requires a registered callback. You can paste an existing compatible replacement credential here.",
-    "ERR_REAUTH_CALLBACK_FAILED": "The provider did not complete the callback. Obtain a compatible replacement credential from the gateway administrator."
+    "ERR_REAUTH_CALLBACK_FAILED": "The provider did not complete the callback. Obtain a compatible replacement credential from the gateway administrator.",
+    "ERR_ALIAS_NAME_INVALID": "Use 1-64 letters, digits, dots, hyphens or underscores, starting with a letter or digit",
+    "ERR_ALIAS_NAME_TAKEN": "This name already belongs to a real model",
+    "ERR_ALIAS_TARGET_UNKNOWN": "This model is unknown or cannot be used on this server. Pick one from the list.",
+    "ERR_ALIAS_NOT_FOUND": "This name no longer exists",
+    "ERR_ALIAS_ONLY_NEEDS_NAME": "At least one name is needed while only your names are allowed",
+    "ERR_ALIAS_LIMIT": "The limit of 200 names is reached",
+    "ERR_ALIAS_SAVE_FAILED": "The change could not be saved to disk and was not applied",
+    "ERR_ALIAS_TARGET_NOT_ALLOWED": "The Access Policy does not allow this model"
   },
   "footer": {
     "version": "Version",

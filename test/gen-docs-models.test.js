@@ -29,6 +29,9 @@ function makeWorkspace({ includeHuggingFaceModel = false } = {}) {
   copyFileSync(join(ROOT, 'src/runtime-config.js'), join(srcDir, 'runtime-config.js'));
   copyFileSync(join(ROOT, 'src/config.js'), join(srcDir, 'config.js'));
   copyFileSync(join(ROOT, 'src/fs-atomic.js'), join(srcDir, 'fs-atomic.js'));
+  // Operator model names, which models.js resolves through, and their cache import.
+  copyFileSync(join(ROOT, 'src/model-aliases.js'), join(srcDir, 'model-aliases.js'));
+  copyFileSync(join(ROOT, 'src/cache.js'), join(srcDir, 'cache.js'));
   copyFileSync(join(ROOT, 'scripts/gen-docs-models.js'), join(scriptsDir, 'gen-docs-models.js'));
   copyFileSync(join(ROOT, 'docs/index.html'), join(docsDir, 'index.html'));
 

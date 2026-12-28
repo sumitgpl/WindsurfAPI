@@ -12,6 +12,7 @@ proxy.json
 stats.json
 runtime-config.json
 model-access.json
+model-aliases.json
 *.log
 *.png
 docs

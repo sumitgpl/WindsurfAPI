@@ -82,7 +82,7 @@ Compose reuses the bind mounts from `docker-compose.yml`:
 
 | Host path | Container path | Holds |
 |---|---|---|
-| `./.docker-data/data` | `/data` | `accounts.json`, `proxy.json`, `stats.json`, `runtime-config.json`, `model-access.json`, `logs/` |
+| `./.docker-data/data` | `/data` | `accounts.json`, `proxy.json`, `stats.json`, `runtime-config.json`, `model-access.json`, `model-aliases.json`, `logs/` |
 | `./.docker-data/opt/windsurf` | `/opt/windsurf` | Language Server binary + data |
 | `./.docker-data/tmp/windsurf-workspace` | `/tmp/windsurf-workspace` | temporary workspace |
 

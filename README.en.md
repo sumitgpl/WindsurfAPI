@@ -184,7 +184,7 @@ docker compose logs -f
 
 Default mounts:
 
-- `./.docker-data/data`: persisted `accounts.json`, `proxy.json`, `stats.json`, `runtime-config.json`, `model-access.json`, and `logs/`
+- `./.docker-data/data`: persisted `accounts.json`, `proxy.json`, `stats.json`, `runtime-config.json`, `model-access.json`, `model-aliases.json`, and `logs/`
 - `./.docker-data/opt/windsurf`: Language Server binary and its data directory
 - `./.docker-data/tmp/windsurf-workspace`: temporary workspace
 

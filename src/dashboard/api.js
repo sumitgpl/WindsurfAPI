@@ -65,7 +65,7 @@ import {
   MODELS, MODEL_TIER_ACCESS as _TIER_TABLE, getTierModels as _getTierModels,
   filterModelKeysByCloudCatalog, resolveModel, getCloudCreditRate, getCloudBillingSyncState,
 } from '../models.js';
-import { buildConnectReachability } from '../handlers/models.js';
+import { buildConnectReachability, listServableModels } from '../handlers/models.js';
 import { FREE_REACHABLE_SELECTORS, getLiveCatalog, getSnapshotSelectors, resolveConnectSelector } from '../devin-connect-models.js';
 import { buildCatalogDiff } from './catalog-diff.js';
 import { accountState, cooldownState } from './pool-events.js';
@@ -97,7 +97,10 @@ import {
 } from './devin-panel.js';
 import { listRequests, requestRingStats } from './request-ring.js';
 import { windsurfLogin, refreshFirebaseToken, reRegisterWithCodeium, probeLoginMethod, emailLoginStart, emailLoginComplete, checkEmailLocked, assertLoginIdentity } from './windsurf-login.js';
-import { getModelAccessConfig, updateModelAccess } from './model-access.js';
+import { getModelAccessConfig, isModelAllowed, updateModelAccess } from './model-access.js';
+import {
+  EFFORT_SUFFIXES, getModelAliases, isModelAlias, isValidAliasName, removeModelAlias, setModelAlias, setOnlyModelAliases,
+} from '../model-aliases.js';
 import { checkMessageRateLimit } from '../windsurf-api.js';
 import { getNativeBridgeConfigStatus } from '../cascade-native-bridge.js';
 import { getNativeBridgeStats } from '../native-bridge-stats.js';
@@ -1210,6 +1213,54 @@ export function preflightDashboardRequest(method, subpath, req, res) {
   if (!runDashboardRequestGate(method, subpath, req, res)) return false;
   if (req && typeof req === 'object') req[DASHBOARD_PREFLIGHT_PASSED] = true;
   return true;
+}
+
+/** Can this deployment serve the model now? Some need a backend that is off. */
+function isServableModel(name) {
+  const key = resolveModel(name);
+  return listServableModels().some(m => m._windsurf_id === key)
+    || (getBackendSwitch('devinConnect') && resolveConnectSelector(name, { warnOnFallback: false }).mapped);
+}
+
+/**
+ * Operator names plus the models they may point at: what the server can serve,
+ * narrowed by the access policy. An allowlist offers exactly the ticked models;
+ * `unusable` names the ticked ones that this server cannot serve.
+ */
+function modelAliasState() {
+  const { mode, list } = getModelAccessConfig();
+  const servable = listServableModels();
+  const offered = servable.filter(m => (mode === 'allowlist' ? list.includes(m._windsurf_id) : isModelAllowed(m._windsurf_id).allowed));
+  const ids = new Set(servable.map(m => m._windsurf_id));
+  return {
+    ...getModelAliases(),
+    targets: offered.map(m => m.id),
+    unusable: mode === 'allowlist' ? list.filter(id => !ids.has(id)) : [],
+  };
+}
+
+/** Validate and store one operator model name; returns the module's {ok, error}. */
+function saveModelAlias(body) {
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  const target = typeof body?.target === 'string' ? body.target.trim() : '';
+  if (!isValidAliasName(name)) return { ok: false, error: 'ERR_ALIAS_NAME_INVALID' };
+  // A name that already means a real model (alone or with an effort suffix)
+  // would silently reroute it. An existing operator name may be edited.
+  if (!isModelAlias(name)) {
+    const taken = [name, ...EFFORT_SUFFIXES.map(e => `${name}-${e}`)].some(n =>
+      MODELS[resolveModel(n)] || resolveConnectSelector(n, { warnOnFallback: false }).mapped);
+    if (taken) return { ok: false, error: 'ERR_ALIAS_NAME_TAKEN' };
+  }
+  // No chains: a name points at a real model, never at another name.
+  if (!target || isModelAlias(target) || !isServableModel(target)) return { ok: false, error: 'ERR_ALIAS_TARGET_UNKNOWN' };
+  // Every request to it would be refused.
+  if (!isModelAllowed(resolveModel(target)).allowed) return { ok: false, error: 'ERR_ALIAS_TARGET_NOT_ALLOWED' };
+  return setModelAlias(name, target);
+}
+
+function modelAliasResponse(res, result) {
+  if (result.ok) return json(res, 200, { success: true, ...modelAliasState() });
+  return json(res, result.error === 'ERR_ALIAS_SAVE_FAILED' ? 500 : 400, { success: false, error: result.error, ...modelAliasState() });
 }
 
 /**
@@ -3708,6 +3759,24 @@ export async function handleDashboardApi(method, subpath, body, req, res) {
     if (!body?.model) return json(res, 400, { error: 'model is required' });
     const current = getModelAccessConfig();
     return modelAccessResponse(res, updateModelAccess({ list: current.list.filter(m => m !== body.model) }));
+  }
+
+  // ─── Operator model names ──────────────────────────────
+  if (subpath === '/model-aliases' && method === 'GET') {
+    return json(res, 200, modelAliasState());
+  }
+
+  if (subpath === '/model-aliases' && method === 'POST') {
+    return modelAliasResponse(res, saveModelAlias(body));
+  }
+
+  if (subpath === '/model-aliases' && method === 'PUT') {
+    if (typeof body?.only !== 'boolean') return json(res, 400, { success: false, error: 'only must be a boolean' });
+    return modelAliasResponse(res, setOnlyModelAliases(body.only));
+  }
+
+  if (subpath === '/model-aliases/remove' && method === 'POST') {
+    return modelAliasResponse(res, removeModelAlias(body?.name, body?.endOnly === true));
   }
 
   // ─── Windsurf Login ────────────────────────────────────

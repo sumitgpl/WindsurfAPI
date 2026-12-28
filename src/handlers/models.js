@@ -1,4 +1,5 @@
-import { listModels, MODEL_CREATED } from '../models.js';
+import { listModels, MODEL_CREATED, resolveModel } from '../models.js';
+import { getModelAliases } from '../model-aliases.js';
 import {
   resolveConnectSelector, getLiveCatalog, FREE_REACHABLE_SELECTORS,
 } from '../devin-connect-models.js';
@@ -95,6 +96,11 @@ export function buildConnectReachability(env = process.env) {
 }
 
 export function handleModels(env = process.env) {
+  return { object: 'list', data: withModelAliases(listServableModels(env)) };
+}
+
+/** The real models this deployment can serve now, without operator names. */
+export function listServableModels(env = process.env) {
   const effectiveEnv = env === process.env ? env : { ...process.env, ...env };
   // listModels receives the same effective environment used for transport
   // selection so a DEVIN_CONNECT request is never pre-filtered by the
@@ -215,5 +221,22 @@ export function handleModels(env = process.env) {
       });
     }
   }
-  return { object: 'list', data };
+  return data;
+}
+
+/** Operator names first; with the hiding switch on, nothing else. */
+function withModelAliases(data) {
+  const { aliases, only } = getModelAliases();
+  if (!aliases.length && !only) return data;
+  const rows = aliases.map(({ name, target }) => {
+    const real = data.find(m => m._windsurf_id === resolveModel(target));
+    return {
+      id: name,
+      object: 'model',
+      created: MODEL_CREATED,
+      owned_by: 'custom',
+      ...(typeof real?.supports_images === 'boolean' ? { supports_images: real.supports_images } : {}),
+    };
+  });
+  return only ? rows : [...rows, ...data];
 }

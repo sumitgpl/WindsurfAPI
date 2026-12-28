@@ -218,7 +218,7 @@ docker compose logs -f
 
 默认挂载：
 
-- `./.docker-data/data`：持久化 `accounts.json`、`proxy.json`、`stats.json`、`runtime-config.json`、`model-access.json`、`logs/`
+- `./.docker-data/data`：持久化 `accounts.json`、`proxy.json`、`stats.json`、`runtime-config.json`、`model-access.json`、`model-aliases.json`、`logs/`
 - `./.docker-data/opt/windsurf`：Language Server 二进制与数据目录
 - `./.docker-data/tmp/windsurf-workspace`：临时工作区
 

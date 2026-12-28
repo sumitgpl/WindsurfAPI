@@ -19,6 +19,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { log } from './config.js';
+import { expandModelAlias } from './model-aliases.js';
 
 // Canonical OpenAI-ish name / alias → upstream selector (#21). Both the
 // dash-form and enum-form selectors are accepted by the API; we prefer the
@@ -480,7 +481,7 @@ export function resolveConnectSelector(model, {
   allowSnapshotFallback = false,
   freeFallback = [],
 } = {}) {
-  const raw = String(model || '').trim();
+  const raw = String(expandModelAlias(model) || '').trim();
   // `warnName` is null for an omitted model: that is the documented default-model
   // path, not a caller naming a model we could not find, so it does not warn.
   const degrade = (warnName) => {

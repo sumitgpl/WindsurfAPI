@@ -6,6 +6,7 @@ accounts.creds.json.tmp
 devin-connect-image-tag.json
 .devin-connect-calibrated.env
 model-access.json
+model-aliases.json
 sshpass.sh
 sshpass2.sh
 deploy-us.py

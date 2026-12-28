@@ -10,6 +10,7 @@
  */
 
 import { getBackendSwitch } from './runtime-config.js';
+import { expandModelAlias } from './model-aliases.js';
 
 export const MODELS = {
   // ── Claude ──────────────────────────────────────────────
@@ -739,6 +740,7 @@ for (const [k, v] of Object.entries(CURSOR_ALIASES)) _lookup.set(k, v);
 /** Resolve user model name → internal model key. */
 export function resolveModel(name) {
   if (!name) return null;
+  name = expandModelAlias(name);
   return _lookup.get(name) || _lookup.get(name.toLowerCase()) || name;
 }
 

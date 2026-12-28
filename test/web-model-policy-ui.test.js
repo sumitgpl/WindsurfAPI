@@ -144,6 +144,9 @@ const UNCONFIRMED = {
   config: { mode: 'blocklist', list: ['gpt-4o'], defaultModel: '' },
 };
 
+// Reads may follow a change (the model-name dropdown refreshes); writes may not.
+const writes = page => page.requests.filter(r => r.method !== 'GET');
+
 for (const [skin, file] of [['Modern', 'index.html'], ['Sketch', 'index-sketch.html']]) {
   test(`${skin}: a durable update applies the server snapshot and only then claims success`, async () => {
     const page = await dashboard(file, 'en', () => 0);
@@ -155,7 +158,7 @@ for (const [skin, file] of [['Modern', 'index.html'], ['Sketch', 'index-sketch.h
     assert.deepEqual(plain(page.App.modelAccessConfig), DURABLE.config,
       'the accepted policy must come from the server response');
     assert.equal(page.radio.checked, true);
-    assert.deepEqual(page.requests, [{
+    assert.deepEqual(writes(page), [{
       url: '/dashboard/api/model-access',
       method: 'PUT',
       body: { mode: 'blocklist' },
@@ -204,7 +207,7 @@ for (const [skin, file] of [['Modern', 'index.html'], ['Sketch', 'index-sketch.h
     page.setResponse(() => Response.json(without));
 
     await page.App.toggleModelInList('gpt-4o');
-    assert.deepEqual(page.requests.at(-1), {
+    assert.deepEqual(writes(page).at(-1), {
       url: '/dashboard/api/model-access/remove',
       method: 'POST',
       body: { model: 'gpt-4o' },
@@ -215,7 +218,7 @@ for (const [skin, file] of [['Modern', 'index.html'], ['Sketch', 'index-sketch.h
     page.setResponse(() => Response.json(withModel));
 
     await page.App.toggleModelInList('gpt-4o');
-    assert.deepEqual(page.requests.at(-1), {
+    assert.deepEqual(writes(page).at(-1), {
       url: '/dashboard/api/model-access/add',
       method: 'POST',
       body: { model: 'gpt-4o' },

@@ -25,6 +25,7 @@ import { isExperimentalEnabled, getBreakerTunable, strictUsageTotal } from '../r
 import { budgetExceededError, isBudgetExceededError } from '../request-budget.js';
 import { checkOutboundHistory, historyBudgetErrorMessage, HISTORY_BUDGET_ERROR_CODE } from '../history-budget.js';
 import { neutralizeClientIdentity, neutralizeMessageContent } from './identity-neutralize.js';
+import { expandModelAlias, hideRealModelNames, isModelAlias, publicErrorMessage, rejectHiddenModel } from '../model-aliases.js';
 import { chatServerSideToolUnsupported, firstUnsupportedServerToolType, forEachTool } from '../server-side-tools.js';
 // Tool-name charset hygiene on the OpenAI Chat surface (Q1 audit G1). The
 // Anthropic (messages.js) and Responses (responses.js) surfaces have built this
@@ -682,7 +683,7 @@ function requestLogSummary(text, limit = 220) {
 
 export function chatStreamError(message, type = 'upstream_error', code = null, extra = null) {
   const { retry_after_ms, ...fields } = extra || {};
-  return { error: { message: sanitizeText(message || 'Upstream stream error'), type, code, ...fields, ...clientResetFields(retry_after_ms) } };
+  return { error: { message: sanitizeText(publicErrorMessage(message) || 'Upstream stream error'), type, code, ...fields, ...clientResetFields(retry_after_ms) } };
 }
 
 // O12: OpenAI chat.completion / chat.completion.chunk bodies carry
@@ -1543,8 +1544,9 @@ function connectCacheIdentity(body, selector = undefined) {
     // B1: the resolved upstream selector is the generation's identity. When the
     // access policy retargets a blocked request to the default model, keying
     // the raw request spelling would replay the retargeted answer under the
-    // original name after the policy changes back.
-    model: selector,
+    // original name after the policy changes back. A cached reply carries the
+    // name it was requested under, so an operator name gets its own slot.
+    model: isModelAlias(body.model) ? `${selector}|${body.model.trim().toLowerCase()}` : selector,
     effort: normalizeReasoningEffortValue(body),
     connectSequential: isToolChoicePassthroughEnabled() && body.parallel_tool_calls === false,
   };
@@ -3557,7 +3559,19 @@ function connectSpendOpts(billing) {
   return { creditCost: connectCreditCost(billing), acuCost: connectAcuCost(billing) };
 }
 
+/**
+ * The name the reply cleaner may put where a model calls itself Cascade. An
+ * operator name only selects the model: it never goes into what a model says.
+ */
+const identityModelName = model => (isModelAlias(model) ? '' : model);
+
 export async function handleChatCompletions(body, context = {}) {
+  // Every protocol route ends up here with the client's own model name, so this
+  // is the one gate. The inner handler is also called with real names (fallback).
+  return rejectHiddenModel(body?.model) || hideRealModelNames(await chatCompletions(body, context));
+}
+
+async function chatCompletions(body, context) {
   // Full-chain trace (gated WINDSURFAPI_TRACE=1): one traceId stitches client
   // request → routing → Devin wire bytes → client response. Reused as reqId so
   // logs and the trace dir share the same id. No-op when tracing is off.
@@ -4054,6 +4068,8 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
   // the backend. Unmapped names degrade to the free-tier selector downstream.
   if (selectBackend({ modelInfo }).flow === 'devin_connect') {
     const reqModelName = accessFallbackModel || reqModel || config.defaultModel;
+    // The real model, for rules that read the name itself (tool dialect, router).
+    const routeModelName = expandModelAlias(reqModelName);
     // P-03: ChatMessage (GetChatMessage) has text #3 and images #10 only — no
     // attachment field. A file/document block would be flattened to '' by
     // messageText() and the turn would run without the document. Refuse before
@@ -4145,7 +4161,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     // DEVIN_CONNECT_ASSIGN_MODEL=1) also resolve mapped:false, but they are not
     // "unresolvable" — the AssignModel RPC assigns a concrete model_uid below.
     // Rejecting them here would disable the router feature outright.
-    const routerCandidate = process.env.DEVIN_CONNECT_ASSIGN_MODEL === '1' && isRouterModel(reqModelName);
+    const routerCandidate = process.env.DEVIN_CONNECT_ASSIGN_MODEL === '1' && isRouterModel(routeModelName);
     if (!mapped && !routerCandidate) {
       log.warn(`Chat[${reqId}]: DEVIN_CONNECT rejecting unmapped model "${safeLogValue(reqModelName)}" (not in catalog whitelist) — 400 model_not_found`);
       return {
@@ -4266,7 +4282,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     const nativeToolFlag = isExperimentalEnabled('nativeToolCall');
     const _trim = nativeToolFlag
       ? { tools: effectiveTools, trimmed: false, kept: Array.isArray(effectiveTools) ? effectiveTools.length : 0, dropped: 0 }
-      : trimToolsForWeakModel(effectiveTools, reqModelName, { toolChoice: tool_choice });
+      : trimToolsForWeakModel(effectiveTools, routeModelName, { toolChoice: tool_choice });
     let connectTools = _trim.tools;
     if (_trim.trimmed) log.warn(`Chat[${reqId}]: DEVIN_CONNECT weak model ${safeLogValue(reqModelName)} — trimmed tools ${effectiveTools.length}→${_trim.kept} (dropped ${_trim.dropped}) to avoid upstream overload`);
     const emulateTools = Array.isArray(connectTools) && connectTools.length > 0;
@@ -4403,7 +4419,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     // Cascade never reaches this block.
     messages = promoteDeveloperInstructions(messages);
     let connectMessages = emulateTools
-      ? normalizeMessagesForCascade(messages, connectTools, { modelKey: reqModelName, provider: null, route: 'devin_connect', toolChoice: tool_choice, injectUserPreamble: !suppressPreamble, stripOrphans: nativeDefsOn, nativeStructured })
+      ? normalizeMessagesForCascade(messages, connectTools, { modelKey: routeModelName, provider: null, route: 'devin_connect', toolChoice: tool_choice, injectUserPreamble: !suppressPreamble, stripOrphans: nativeDefsOn, nativeStructured })
       : nativeFlag
         ? interleaveParallelToolMessages(orderToolResultsAfterCalls(messages))
         : interleaveParallelToolMessages(messages);
@@ -4425,7 +4441,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     if (nativeStructured && !suppressPreamble && Array.isArray(connectMessages)) {
       const callerEnv = extractCallerEnvironment(messages);
       const descBudget = applyToolPreambleBudget(connectTools, tool_choice, callerEnv, {
-        modelKey: reqModelName,
+        modelKey: routeModelName,
         provider: null,
         route: 'devin_connect',
         nativeStructured: true,
@@ -4876,9 +4892,9 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     // before the chat call. Gated off by default because the AssignModel wire tags
     // are inferred (not yet calibrated on a paid account); a failed/empty resolve
     // degrades gracefully to the original selector rather than failing the request.
-    if (process.env.DEVIN_CONNECT_ASSIGN_MODEL === '1' && isRouterModel(reqModelName) && connectParams.token) {
+    if (process.env.DEVIN_CONNECT_ASSIGN_MODEL === '1' && isRouterModel(routeModelName) && connectParams.token) {
       try {
-        const asg = await assignModel({ token: connectParams.token, modelUid: reqModelName, signal: context.signal });
+        const asg = await assignModel({ token: connectParams.token, modelUid: routeModelName, signal: context.signal });
         connectParams.model = asg.model_uid;
         log.info(`Chat[${reqId}]: DEVIN_CONNECT router '${safeLogValue(reqModelName)}' resolved via AssignModel → ${asg.model_uid}`);
       } catch (e) {
@@ -4908,7 +4924,8 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     // would swap one lie for another: an 'adaptive' request that really ran
     // claude-opus-4-8-medium would be reported as the free swe-1-6-slow. Reproduced
     // both ways before choosing this source.
-    const connectDisplayModel = mapped ? reqModelName : connectParams.model;
+    const connectDisplayModel = isModelAlias(reqModel) ? reqModel
+      : mapped ? reqModelName : connectParams.model;
     // O1: honor stream_options.include_usage on the connect path too — the
     // trailing usage frame is emitted only when the caller opted in.
     const connectMeta = { id: ccId, created: ccCreated, displayModel: connectDisplayModel, emulateTools, includeUsage: body.stream_options?.include_usage === true, stop: body.stop ?? null, clineCompat: clineCompatActive, reqId, account: ccAcct ? safeAccountRef(ccAcct) : null,
@@ -5832,7 +5849,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
   const toolRouting = buildToolRoutingPlan(effectiveTools, {
     useCascade,
     modelKey: routingModelKey,
-    model: reqModel || body.model || modelKey,
+    model: expandModelAlias(reqModel || body.model) || modelKey,
     provider: modelInfo?.provider || null,
     route: body.__route || 'chat',
     callerKey: nativeBridgeCallerKey,
@@ -6820,7 +6837,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
         ...(budget ? { maxWaitMs: budget.remainingMs() } : {}),
         toolPreamble: nativeBridgeOn ? '' : toolPreamble,
         nativeEnvironment: nativeBridgeOn ? (nativeOpts?.environment || '') : '',
-        displayModel: model,
+        displayModel: expandModelAlias(model),
         nativeMode: nativeBridgeOn,
         nativeAllowlist: nativeOpts?.allowlist || null,
         // D3/V-13: hand over the FULL mapped history plus the index where the
@@ -7118,7 +7135,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
                   ...(budget ? { maxWaitMs: budget.remainingMs() } : {}),
                   toolPreamble: nativeBridgeOn ? '' : toolPreamble,
                   nativeEnvironment: nativeBridgeOn ? (nativeOpts?.environment || '') : '',
-                  displayModel: model,
+                  displayModel: expandModelAlias(model),
                   nativeMode: nativeBridgeOn,
                   nativeAllowlist: nativeOpts?.allowlist || null,
                   additionalSteps: nativeOpts?.additionalSteps || null,
@@ -7249,7 +7266,7 @@ async function nonStreamResponse(client, id, created, model, modelKey, messages,
       // established server-path redaction boundary applies.
       allText = sanitizeText(allText);
     } else {
-      allText = transformCascadeEgressText(allText, model, {
+      allText = transformCascadeEgressText(allText, identityModelName(model), {
         allowMetadataUnwrap: useCascade && allowCascadeMetadataUnwrap,
         hasToolCalls: toolCalls.length > 0,
       });
@@ -8098,7 +8115,7 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
       // its caller-visible structure. Only the exact #185 internal envelope is
       // eligible for unwrapping. Thinking keeps its independent path sanitizer.
       let pathStreamText = new CascadeMetadataEgressStream({
-        modelName: model,
+        modelName: identityModelName(model),
         allowMetadataUnwrap: useCascade && deps.allowCascadeMetadataUnwrap !== false,
       });
       let pathStreamThinking = new PathSanitizeStream();
@@ -8489,7 +8506,7 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
               });
             }
             pathStreamText = new CascadeMetadataEgressStream({
-              modelName: model,
+              modelName: identityModelName(model),
               allowMetadataUnwrap: useCascade && deps.allowCascadeMetadataUnwrap !== false,
             });
             pathStreamThinking = new PathSanitizeStream();
@@ -8724,7 +8741,7 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
                     }),
                 toolPreamble: nativeBridgeOn ? '' : toolPreamble,
                 nativeEnvironment: nativeBridgeOn ? (nativeOpts?.environment || '') : '',
-                displayModel: model,
+                displayModel: expandModelAlias(model),
                 nativeMode: nativeBridgeOn,
                 nativeAllowlist: nativeOpts?.allowlist || null,
                 // Same contract as the non-stream path (D3/V-13): the producer

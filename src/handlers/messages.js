@@ -472,7 +472,7 @@ function extractCachePolicy(body, promptEstimate = null) {
   // floor the EMITTED cache_creation to 0 when the estimated prefix is below it
   // (Anthropic writes no cache entry under the minimum). We keep the raw prefix
   // estimate here — the floor is a billing/emission concern applied at output.
-  const minCacheablePrefix = minCacheablePrefixTokens(body?.model);
+  const minCacheablePrefix = minCacheablePrefixTokens(resolveModel(body?.model));
   return { has1h, breakpointCount, estCacheCreationTokens, est5mTokens, est1hTokens, minCacheablePrefix };
 }
 
