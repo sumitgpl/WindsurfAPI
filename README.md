@@ -226,7 +226,7 @@ The containers start again by themselves after a crash or a server reboot.
 
 | Task | Command (run in `/opt/WindsurfAPI`) |
 |---|---|
-| Update to the latest code | `git pull && docker compose up -d --build` |
+| Update to the latest code | `git pull && docker compose up -d --build && docker compose restart nginx` |
 | Apply a changed `.env` | `docker compose up -d` |
 | Stop | `docker compose down` |
 

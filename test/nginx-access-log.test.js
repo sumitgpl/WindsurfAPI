@@ -38,3 +38,14 @@ describe('nginx access log', () => {
     assert.doesNotMatch(conf, /access_log\s+[^;]*\bcombined\b/);
   });
 });
+
+describe('nginx forwarded address', () => {
+  // The dashboard refuses a change unless the browser's Origin matches Host,
+  // port included. `$host` drops the port, so every change made through
+  // http://SERVER_IP:3003 failed with ERR_DASHBOARD_ORIGIN_REJECTED.
+  it('passes the Host header on with its port', () => {
+    assert.match(conf, /proxy_set_header\s+Host\s+\$http_host\s*;/);
+    assert.match(conf, /proxy_set_header\s+X-Forwarded-Host\s+\$http_host\s*;/);
+    assert.doesNotMatch(conf, /proxy_set_header\s+(?:X-Forwarded-)?Host\s+\$host\s*;/);
+  });
+});
