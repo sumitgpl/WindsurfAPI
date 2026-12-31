@@ -58,7 +58,7 @@ async function dashboard(html, locale, saveResult) {
       createElement: element,
       getElementById: id => nodes[id] ?? null,
       querySelectorAll: () => [],
-      documentElement: {},
+      documentElement: { removeAttribute() {} },
     },
     localStorage: {
       getItem: name => storage.get(name) ?? null,

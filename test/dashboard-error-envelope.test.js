@@ -428,7 +428,7 @@ describe('#257 panel loaders keep the last good state on a failed read', () => {
     {
       name: 'loadCredentials',
       signature: 'async loadCredentials()',
-      existing: ['credentials-apikey-source', 'credentials-apikey-masked', 'credentials-dashboardpw-source', 'credentials-dashboardpw-status'],
+      existing: ['credentials-apikey-source', 'credentials-apikey-masked', 'credentials-dashboardpw-source', 'credentials-dashboardpw-status', 'credentials-newkey', 'credentials-newkey-value'],
       seed: (dom) => {
         for (const id of ['credentials-apikey-source', 'credentials-apikey-masked', 'credentials-dashboardpw-source', 'credentials-dashboardpw-status']) {
           dom.el(id).textContent = 'LAST-GOOD';

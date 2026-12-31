@@ -302,7 +302,7 @@ exec ${JSON.stringify(REAL_GIT)} "$@"
       assert.notEqual(git(fixture.deployment, ['rev-parse', 'v3.9.22']), fixture.releaseCommit,
         'fixture must exercise a real annotated tag object');
       assert.notEqual(fixture.releaseCommit, fixture.remoteHead);
-      assert.match(result.stdout, /本次只安装 v3\.9\.22/);
+      assert.match(result.stdout, /installing v3\.9\.22 only/);
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }
@@ -664,7 +664,7 @@ exit 0
       const result = runUpdate(fixture, { WINDSURFAPI_UPDATE_FORCE: '1' });
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
       assert.equal(git(fixture.deployment, ['rev-parse', 'HEAD']), fixture.remoteHead);
-      assert.match(result.stdout, /改为跟随 origin\/master/);
+      assert.match(result.stdout, /following origin\/master instead/);
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }
@@ -856,7 +856,7 @@ exec ${JSON.stringify(REAL_GIT)} "$@"
         'the revoked v3.9.22 commit must not be installed');
       assert.equal(git(fixture.deployment, ['rev-parse', 'refs/tags/v3.9.22']), localTagObject,
         'remote authority must not delete or rewrite local tags');
-      assert.doesNotMatch(result.stdout, /本次只安装 v3\.9\.22/);
+      assert.doesNotMatch(result.stdout, /installing v3\.9\.22 only/);
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }
@@ -876,8 +876,8 @@ exec ${JSON.stringify(REAL_GIT)} "$@"
       const result = runUpdate(fixture);
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
       assert.equal(git(fixture.deployment, ['rev-parse', 'HEAD']), fixture.releaseCommit);
-      assert.match(result.stdout, /本次只安装 v3\.9\.22/);
-      assert.doesNotMatch(result.stdout, /本次只安装 v9\.0\.0/);
+      assert.match(result.stdout, /installing v3\.9\.22 only/);
+      assert.doesNotMatch(result.stdout, /installing v9\.0\.0 only/);
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }

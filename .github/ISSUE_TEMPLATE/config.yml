@@ -17,7 +17,7 @@ contact_links:
       走私下披露,72 小时内回复。Do not open a public issue; report privately here.
 
   - name: 🚑 先按症状自查,大部分问题这里有答案 / Troubleshoot by symptom first
-    url: https://github.com/dwgx/WindsurfAPI#出问题了先看这里
+    url: https://github.com/dwgx/WindsurfAPI#having-issues-start-here
     about: >-
       连不上 / 401 / 工具不调用 / 丢上下文 / 账号全挂 —— README 有按症状分流的决策树。
       两条最常踩的:改 .env 的 timeout 不管用(那个超时不在这一层)、一开就

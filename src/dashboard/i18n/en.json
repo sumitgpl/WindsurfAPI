@@ -2143,7 +2143,7 @@
     "version": "Version",
     "langToggle": "Switch language",
     "langToggleToEn": "Switch to English",
-    "langToggleToZh": "切换到中文"
+    "langToggleToZh": "Switch to Chinese"
   },
   "theme": {
     "toggle": "Toggle light/dark mode"

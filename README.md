@@ -172,25 +172,79 @@ Dashboard: `http://YOUR_IP:3003/dashboard`
 
 ### Docker Deployment
 
-```bash
-cp .env.example .env
-# Empty API_KEY / DASHBOARD_PASSWORD is fail-closed (compose binds 0.0.0.0).
-# Compose defaults to DEVIN_CONNECT=1 — no Language Server, no LS auto-download.
-# LS install on first boot only runs if you turn DEVIN_CONNECT off (Cascade).
+These steps set up a new Ubuntu server and build the image from this repository's code. Docker is the only runtime needed; Node and PM2 are not. Do not run `setup.sh`: it is only for running the project directly with Node.
 
-docker compose up -d --build
-docker compose logs -f
+**1. Install Docker and git** (as root)
+
+```bash
+apt-get update && apt-get install -y git curl openssl
+curl -fsSL https://get.docker.com | sh
 ```
 
-Default mounts:
+**2. Get the code**
 
-- `./.docker-data/data`: persisted `accounts.json`, `proxy.json`, `stats.json`, `runtime-config.json`, `model-access.json`, `model-aliases.json`, and `logs/`
+```bash
+cd /opt
+git clone https://github.com/sumitgpl/WindsurfAPI.git
+cd WindsurfAPI
+```
+
+**3. Create `.env`** with a random API key and dashboard password. This replaces any `.env` already in the folder.
+
+```bash
+cat > .env <<EOF
+PORT=3003
+API_KEY=$(openssl rand -hex 24)
+DASHBOARD_PASSWORD=$(openssl rand -hex 12)
+WINDSURFAPI_QUOTA_COOLDOWN=0
+WINDSURFAPI_IMAGE=windsurf-api:local
+EOF
+chmod 600 .env
+```
+
+- `WINDSURFAPI_IMAGE` names your own build. Without it, Compose uses the name of the original project's published image.
+- `WINDSURFAPI_QUOTA_COOLDOWN=0` keeps an account in use after its weekly quota runs out, so free models can still be called.
+- An empty `API_KEY` or `DASHBOARD_PASSWORD` is fail-closed: requests are refused.
+
+**4. Build and start**
+
+```bash
+docker compose up -d --build
+```
+
+**5. Check it**
+
+```bash
+docker compose ps
+curl http://localhost:3003/health
+docker compose logs -f windsurf-api
+```
+
+**6. Add your account.** Show the generated key and password with `cat .env`, open `http://YOUR_IP:3003/dashboard`, sign in with the dashboard password and add an account. Clients use `http://YOUR_IP:3003/v1` with the API key.
+
+The containers start again by themselves after a crash or a server reboot.
+
+| Task | Command (run in `/opt/WindsurfAPI`) |
+|---|---|
+| Update to the latest code | `git pull && docker compose up -d --build` |
+| Apply a changed `.env` | `docker compose up -d` |
+| Stop | `docker compose down` |
+
+- **Firewall:** ports published by Docker bypass `ufw` rules. Limit who can reach port 3003 in your cloud provider's firewall.
+- **Request limit:** the bundled nginx allows 10 requests per second per client IP, with bursts of 20, and answers 503 above that. For heavier load, raise `rate` and `burst` in `nginx.conf`, then run `docker compose restart nginx`.
+- **Language Server:** Compose defaults to `DEVIN_CONNECT=1`, so no Language Server is needed or downloaded.
+
+Your data stays in these folders when containers are rebuilt:
+
+- `./.docker-data/data`: `accounts.json`, `proxy.json`, `stats.json`, `runtime-config.json`, `model-access.json`, `model-aliases.json`, and `logs/`
 - `./.docker-data/opt/windsurf`: Language Server binary and its data directory
 - `./.docker-data/tmp/windsurf-workspace`: temporary workspace
 
-If you want a different persistence location, set `DATA_DIR` in `.env`. The Docker setup defaults it to `/data`.
+To move an existing installation, run `docker compose stop`, copy those JSON files into `./.docker-data/data`, then run `docker compose up -d`. An API key or password saved in the dashboard moves with `runtime-config.json` and takes priority over `.env`.
 
 ### One-Command Docker Update
+
+If you built from source with the steps above, run `git pull`, then `bash deploy/update.sh --build`. Without `--build` the script looks for a published image instead of using your code.
 
 Docker deployments use `deploy/update.sh`: pull the new image → recreate only `windsurf-api` → wait for `/health` → roll back to the previous image automatically on failure. Data volumes are never touched, and no `docker.sock` mount or Watchtower is required.
 

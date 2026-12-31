@@ -73,7 +73,7 @@ async function dashboard(file, locale) {
   const browser = {
     addEventListener() {},
     document: {
-      documentElement: element('html'),
+      documentElement: { ...element('html'), removeAttribute() {} },
       addEventListener() {},
       removeEventListener() {},
       createElement: () => element(),
