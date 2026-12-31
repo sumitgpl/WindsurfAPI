@@ -1,79 +1,80 @@
-# WindsurfAPI — macOS 免安装分发包
+# WindsurfAPI — macOS package (no installation needed)
 
-## 自己构建（可选）
+## Build it yourself (optional)
 
-分发包里的二进制由 CI 打好；想在本机构建（Apple Silicon）：
+CI builds the binaries in the package. To build on your own machine (Apple Silicon):
 
 ```bash
-npm i --no-save esbuild@0.28.1 @yao-pkg/pkg@6.21.0   # 仅构建期依赖，运行时仍是零依赖
+npm i --no-save esbuild@0.28.1 @yao-pkg/pkg@6.21.0   # build-time only, the runtime still has no dependencies
 npm run build:exe:macos          # → dist-macos/windsurfapi-macos-arm64
-npm run smoke:exe                # 启动自检：/health + /dashboard 必须都 200
+npm run smoke:exe                # startup check: /health and /dashboard must both return 200
 ```
 
-Intel Mac 用 `npm run build:exe:macos-x64`。`smoke:exe` 与 CI 用的是同一个脚本
-（`scripts/exe-boot-smoke.mjs`）——`pkg` 退出码为 0 也可能产出坏二进制（ESM→CJS
-打包或 `pkg.assets` 漏项只在运行时暴露），所以判据是"能否启动并提供服务"。
+On an Intel Mac use `npm run build:exe:macos-x64`. `smoke:exe` is the same script CI uses
+(`scripts/exe-boot-smoke.mjs`). `pkg` can exit with 0 and still produce a broken binary (a problem in
+the ESM→CJS bundle or a missing `pkg.assets` entry only shows at runtime), so the test is whether it
+starts and serves requests.
 
-## 文件说明
+## Files
 
-| 文件 | 说明 |
+| File | Purpose |
 |---|---|
-| `windsurfapi-macos-arm64` | Apple Silicon (M1/M2/M3/M4) 版本 |
-| `windsurfapi-macos-x64` | Intel Mac 版本 |
-| `run.sh` | 前台启动（终端窗口显示日志） |
-| `run-background.sh` | 后台启动（关闭终端仍运行） |
-| `stop.sh` | 停止后台进程 |
-| `install-launchd.sh` | 安装为开机自启（LaunchAgent） |
-| `uninstall-launchd.sh` | 卸载开机自启 |
+| `windsurfapi-macos-arm64` | Apple Silicon (M1/M2/M3/M4) build |
+| `windsurfapi-macos-x64` | Intel Mac build |
+| `run.sh` | Start in the foreground (logs in the terminal window) |
+| `run-background.sh` | Start in the background (keeps running after the terminal closes) |
+| `stop.sh` | Stop the background process |
+| `install-launchd.sh` | Start automatically at login (LaunchAgent) |
+| `uninstall-launchd.sh` | Remove the automatic start |
 
-## 快速上手
+## Getting started
 
-### 1. 解除隔离（首次必须）
+### 1. Remove the quarantine flag (needed the first time)
 
-macOS 会隔离从网络下载的可执行文件。首次运行前执行：
+macOS quarantines executables downloaded from the internet. Before the first run:
 
 ```bash
 xattr -d com.apple.quarantine windsurfapi-macos-arm64   # Apple Silicon
-# 或
+# or
 xattr -d com.apple.quarantine windsurfapi-macos-x64     # Intel Mac
 ```
 
-脚本会自动处理这一步——直接运行脚本就行。
+The scripts do this for you, so you can also just run a script.
 
-### 2. 启动方式
+### 2. Ways to start
 
-**前台（看日志）：**
+**Foreground (see the log):**
 ```bash
 chmod +x run.sh && ./run.sh
 ```
 
-**后台（关终端继续跑）：**
+**Background (keeps running after the terminal closes):**
 ```bash
 chmod +x run-background.sh stop.sh && ./run-background.sh
 ```
 
-**开机自启（LaunchAgent）：**
+**At login (LaunchAgent):**
 ```bash
 chmod +x install-launchd.sh && ./install-launchd.sh
 ```
 
-### 3. 首次启动
+### 3. First start
 
-首次运行会自动：
-- 生成随机 `API_KEY` 和 `DASHBOARD_PASSWORD`，写入 `.env`
-- 打开浏览器到 `http://127.0.0.1:3003/dashboard`
-- 在面板里贴上 Devin session token 即可使用
+The first run automatically:
+- generates a random `API_KEY` and `DASHBOARD_PASSWORD` and writes them to `.env`
+- opens the browser at `http://127.0.0.1:3003/dashboard`
+- is ready to use once you paste a Devin session token in the dashboard
 
-`.env` 文件在可执行文件旁边，重启会沿用。
+`.env` sits next to the executable and is reused after a restart.
 
-### 4. 日志
+### 4. Logs
 
 ```bash
 tail -f windsurfapi.log
 ```
 
-## 注意事项
+## Notes
 
-- **无代码签名**：本二进制未经苹果公证，Gatekeeper 会提示"无法验证开发者"。运行脚本时已自动处理（`xattr -d com.apple.quarantine`），或右键 → 打开。
-- **数据目录**：`Windsurf_data/` 在可执行文件旁边，包含账号池和统计数据。
-- **仅本机访问**：默认绑定 `127.0.0.1`，不对局域网暴露。若需对外，编辑 `.env` 改 `HOST=0.0.0.0` 并设置强 `API_KEY`。
+- **Not code signed**: Apple has not notarised this binary, so Gatekeeper says it cannot verify the developer. The scripts handle this (`xattr -d com.apple.quarantine`), or right-click → Open.
+- **Data folder**: `Windsurf_data/` next to the executable holds the account pool and statistics.
+- **This machine only**: binds to `127.0.0.1` by default and is not visible on your network. To open it up, set `HOST=0.0.0.0` in `.env` together with a strong `API_KEY`.

@@ -1,22 +1,24 @@
-﻿# 生成 windsurfapi.ico —— 纯 .NET System.Drawing 画 Windsurf 的 W 波浪标志,
-# 零依赖(无需 SVG 转换工具)。圆头粗笔画走 5 个点(下-上-下-上-下 的 W/波浪),
-# 多尺寸(16/24/32/48/64/128/256)打进一个 .ico。托盘图标偏小,用深色描边 +
-# 透明底,浅色任务栏也清晰。
+﻿# Generates windsurfapi.ico: draws the Windsurf W wave with plain .NET System.Drawing,
+# no dependencies (no SVG converter needed). A thick round-capped stroke goes through
+# 5 points (down-up-down-up-down, a W/wave), in several sizes (16/24/32/48/64/128/256)
+# packed into one .ico. Tray icons are small, so a dark stroke on a transparent
+# background stays clear on a light taskbar.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $OutIco = Join-Path $PSScriptRoot 'windsurfapi.ico'
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
 
-# 对照参考图的 Windsurf 波浪(不对称,非字母 W):左侧一道陡长斜线从高处下探到
-# 第一个圆谷 → 升到中间高峰 → 再下探到第二个圆谷 → 右侧短促上翘收尾。右峰比中峰
-# 矮、更靠右上,整体像流动水波而非对称字母。y 越大越靠下。
+# Follows the Windsurf wave in the reference image (asymmetric, not a letter W): a long
+# steep slope from the top left to the first round valley -> up to the middle peak ->
+# down to the second valley -> a short upturn on the right. The right peak is lower than
+# the middle one, so it reads as flowing water, not a symmetric letter. Larger y = lower.
 $pts = @(
-  [System.Drawing.PointF]::new(210, 380),   # 左上起点(高)
-  [System.Drawing.PointF]::new(430, 760),   # 第一个谷(圆底,长斜线下探)
-  [System.Drawing.PointF]::new(545, 400),   # 中间高峰(圆顶)
-  [System.Drawing.PointF]::new(730, 740),   # 第二个谷
-  [System.Drawing.PointF]::new(800, 470)    # 右侧短上翘收尾(比中峰矮,收在画布内)
+  [System.Drawing.PointF]::new(210, 380),   # top-left start (high)
+  [System.Drawing.PointF]::new(430, 760),   # first valley (round bottom, end of the long slope)
+  [System.Drawing.PointF]::new(545, 400),   # middle peak (round top)
+  [System.Drawing.PointF]::new(730, 740),   # second valley
+  [System.Drawing.PointF]::new(800, 470)    # short upturn on the right (lower than the middle peak, inside the canvas)
 )
 
 function New-WBitmap([int]$px, [System.Drawing.Color]$color) {
@@ -24,10 +26,10 @@ function New-WBitmap([int]$px, [System.Drawing.Color]$color) {
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
   $g.Clear([System.Drawing.Color]::Transparent)
-  # 逻辑 1000 → 像素 px 的缩放
+  # Scale from 1000 logical units to px pixels
   $s = $px / 1000.0
   $scaled = $pts | ForEach-Object { [System.Drawing.PointF]::new($_.X * $s, $_.Y * $s) }
-  # 笔画宽度 ~ 图标的 19%,圆头圆角(留边距防截断)
+  # Stroke width is about 19% of the icon, round caps and joins (leaves a margin so nothing is cut off)
   $penW = [float]($px * 0.19)
   $pen = New-Object System.Drawing.Pen($color, $penW)
   $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
@@ -38,10 +40,10 @@ function New-WBitmap([int]$px, [System.Drawing.Color]$color) {
   return $bmp
 }
 
-# 用深色(与参考图一致的近黑)。托盘/任务栏多为浅底,深色最清晰。
+# Dark colour (near black, as in the reference image). Most trays/taskbars are light, so dark is clearest.
 $col = [System.Drawing.Color]::FromArgb(255, 17, 17, 17)
 
-# 每个尺寸渲染成 PNG 字节(现代 .ico 支持内嵌 PNG,大尺寸最省且无色深问题)。
+# Render each size to PNG bytes (modern .ico files can embed PNG: smallest for large sizes, no colour depth issues).
 $pngs = @()
 foreach ($px in $sizes) {
   $bmp = New-WBitmap $px $col
@@ -51,8 +53,8 @@ foreach ($px in $sizes) {
   $bmp.Dispose(); $ms.Dispose()
 }
 
-# ── 手写 .ico 容器 ──
-# ICONDIR(6) + N × ICONDIRENTRY(16) + 各 PNG 数据。
+# ── Write the .ico container by hand ──
+# ICONDIR(6) + N × ICONDIRENTRY(16) + each PNG's data.
 $fs = New-Object System.IO.MemoryStream
 $bw = New-Object System.IO.BinaryWriter($fs)
 $bw.Write([uint16]0)      # reserved
@@ -77,8 +79,8 @@ $bw.Flush()
 [System.IO.File]::WriteAllBytes($OutIco, $fs.ToArray())
 $bw.Dispose(); $fs.Dispose()
 
-# 校验:重新加载确认是合法 .ico。
+# Check: load it again to confirm it is a valid .ico.
 $check = New-Object System.Drawing.Icon($OutIco)
-Write-Host ("已生成 " + $OutIco + " (" + $sizes.Count + " 尺寸, " + (Get-Item $OutIco).Length + " 字节, 加载 OK: " + $check.Width + "x" + $check.Height + ")")
+Write-Host ("Created " + $OutIco + " (" + $sizes.Count + " sizes, " + (Get-Item $OutIco).Length + " bytes, loads OK: " + $check.Width + "x" + $check.Height + ")")
 $check.Dispose()
 

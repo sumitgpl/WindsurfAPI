@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# WindsurfAPI — 卸载 macOS LaunchAgent（停止自启并移除 plist）
+# WindsurfAPI — uninstall the macOS LaunchAgent (stops auto-start and removes the plist)
 PLIST_ID="com.dwgx.windsurfapi"
 PLIST_FILE="$HOME/Library/LaunchAgents/$PLIST_ID.plist"
 
 if [ ! -f "$PLIST_FILE" ]; then
-  echo "未找到 LaunchAgent plist，可能已卸载。"
+  echo "LaunchAgent plist not found. It may already be uninstalled."
   exit 0
 fi
 
 launchctl unload "$PLIST_FILE" 2>/dev/null || true
 rm -f "$PLIST_FILE"
-echo "✅ LaunchAgent 已停止并卸载: $PLIST_ID"
+echo "✅ LaunchAgent stopped and uninstalled: $PLIST_ID"

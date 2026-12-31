@@ -476,7 +476,7 @@ describe('docs: version claims match the repository', () => {
 
     // Prose only. Handoffs and the ledger are audit records that legitimately discuss
     // one-off calibration knobs; the reader-facing surface is the READMEs and the runbook.
-    const prose = ['README.md', 'README.en.md', join('docs', 'DEVIN-CONNECT-CUTOVER.md')];
+    const prose = ['README.md', 'README.zh-CN.md', join('docs', 'DEVIN-CONNECT-CUTOVER.md')];
     const missing = new Map();
     for (const rel_ of prose) {
       const body = read(join(ROOT, rel_));
@@ -588,7 +588,7 @@ describe('docs: version claims match the repository', () => {
       `probe check: only ${read_.size} switches extracted from src/ — the sweep is broken, not the docs`,
     );
 
-    const docs = ['.env.example', 'README.md', 'README.en.md', join('docs', 'ENV-SWITCHES.md')]
+    const docs = ['.env.example', 'README.md', 'README.zh-CN.md', join('docs', 'ENV-SWITCHES.md')]
       .map((rel_) => read(join(ROOT, rel_)))
       .join('\n');
     // Word-boundary match in both directions, so WINDSURFAPI_TRACE is not "documented" by a
@@ -1028,7 +1028,7 @@ describe('docs: reader-facing auth defaults match fail-closed code', () => {
 
   it('README, .env.example and Pages landing do not claim empty API_KEY is open access', () => {
     const hits = [];
-    for (const rel_ of ['.env.example', 'README.md', 'README.en.md', join('docs', 'index.html')]) {
+    for (const rel_ of ['.env.example', 'README.md', 'README.zh-CN.md', join('docs', 'index.html')]) {
       const body = read(join(ROOT, rel_));
       for (const re of FORBIDDEN) {
         if (re.test(body)) hits.push(`${rel_} matches ${re}`);
@@ -1057,7 +1057,7 @@ describe('docs: reader-facing auth defaults match fail-closed code', () => {
     // already closed.
     const body = read(join(ROOT, 'deploy', 'windows', 'README.md'));
     assert.doesNotMatch(body, /内置默认\*\*没有 API_KEY/);
-    assert.match(body, /自动生成/);
+    assert.match(body, /generates strong random values/);
   });
 
   it('.env.example does not claim CASCADE_REUSE_HASH_SYSTEM defaults off', () => {

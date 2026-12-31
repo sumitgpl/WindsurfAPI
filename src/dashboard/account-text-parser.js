@@ -1,7 +1,7 @@
 // Smart account-text parser — ported from xinghuo-windsurf accountTextParser.js
 // (users own project). Pure string parsing, no network. Recognizes mixed formats:
 // devin-session-token$ / show-auth-token URL / Firebase-refresh-JWT / email----password /
-// labeled pairs (邮箱:xxx + Token:auth1_xxx). CommonJS→ESM: exports at bottom.
+// labeled pairs (email label:xxx + Token:auth1_xxx, Chinese labels too). CommonJS→ESM: exports at bottom.
 'use strict';
 
 function isValidEmail(arg1) {

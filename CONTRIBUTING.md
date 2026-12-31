@@ -35,7 +35,7 @@ flowchart TD
 - 想加功能请先开 issue 讨论 免得撸完 PR 方向不对被打回
 - 想修 bug 直接提 PR 就行 小改不用先开 issue
 - 想改 README / docs 直接 PR
-- 不清楚项目结构 看 [README](README.md) 的 "它到底在干嘛" 章节 和 `src/` 下每个文件顶部的注释
+- 不清楚项目结构 看 [README](README.zh-CN.md) 的 "它到底在干嘛" 章节 和 `src/` 下每个文件顶部的注释
 
 ### 代码风格
 

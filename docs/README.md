@@ -18,13 +18,13 @@
 
 Project-level entry points: [CONTRIBUTING.md](../CONTRIBUTING.md) (merge bar, review rules and
 testing) · [CHANGELOG.md](../CHANGELOG.md) (version index) · [ROADMAP.md](ROADMAP.md)
-(current priorities and acceptance) · [README.en.md](../README.en.md)
-(English README).
+(current priorities and acceptance) · [README.zh-CN.md](../README.zh-CN.md)
+(Chinese README).
 
 ```mermaid
 flowchart TD
     Q{"What do you need?"}
-    Q -->|"run it"| RUN["Main README<br/>快速开始 / Quick start"]
+    Q -->|"run it"| RUN["Main README<br/>Quick start"]
     Q -->|"tune it"| OPS["ENV-SWITCHES.md<br/>90 source-only switches"]
     Q -->|"ship DEVIN_CONNECT"| CUT["DEVIN-CONNECT-CUTOVER.md<br/>prod is ON, code default is OFF"]
     Q -->|"understand it"| ARCH["review.html<br/>whole-system map"]
@@ -44,9 +44,9 @@ flowchart TD
 
 | Goal | Go here |
 |---|---|
-| Install and send a first request | **[Main README → 快速开始](../README.md#快速开始)** |
-| Point Claude Code / Cline / Cursor at it | [Main README → 客户端接入](../README.md#claude-code--cline--cursor-怎么用) |
-| See which models are available | [Main README → 模型清单](../README.md) — the `/v1/models` endpoint is authoritative |
+| Install and send a first request | **[Main README → Quick Start](../README.md#quick-start)** |
+| Point Claude Code / Cline / Cursor at it | [Main README → client setup](../README.md#how-to-use-with-claude-code--cline--cursor) |
+| See which models are available | [Main README → supported models](../README.md) — the `/v1/models` endpoint is authoritative |
 
 ### Use OpenCode as an ACP agent
 

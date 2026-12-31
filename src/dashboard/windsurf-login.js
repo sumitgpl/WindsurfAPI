@@ -384,10 +384,10 @@ function createFriendlyAuthError(prefix, detail, fallback = 'ERR_LOGIN_FAILED') 
   return err;
 }
 
-// 5xx retry helper: Windsurf 的 _devin-auth/* 端点跑在 Vercel functions
-// 上，时不时 504 / 503 (FUNCTION_INVOCATION_TIMEOUT)。一次 dispatch 的
-// 暂时失败不该让用户看到 "登录失败"，所以对 5xx 加退避重试 (max 3 次)。
-// 4xx 和 200 直接返回不重试。
+// 5xx retry helper: Windsurf's _devin-auth/* endpoints run on Vercel functions
+// and sometimes return 504 / 503 (FUNCTION_INVOCATION_TIMEOUT). One temporary
+// dispatch failure should not show the user "login failed", so 5xx is retried
+// with backoff (max 3 times). 4xx and 200 return at once without a retry.
 async function httpsRequestRetrying(url, opts, postData, proxy, label = 'request') {
   let lastErr = null;
   const delays = [0, 2000, 5000];
@@ -964,7 +964,7 @@ export async function windsurfLogin(email, password, proxy = null) {
   const lockMs = checkEmailLocked(email);
   if (lockMs != null) {
     const minutes = Math.ceil(lockMs / 60000);
-    const err = new Error(`Email ${email} 因连续 ${getEmailLockThreshold()} 次登录失败被本地锁定，请 ${minutes} 分钟后再试。`);
+    const err = new Error(`Email ${email} is locked on this server after ${getEmailLockThreshold()} failed logins in a row. Try again in ${minutes} min.`);
     err.code = 'ERR_EMAIL_LOCKED';
     err.retryAfterMs = lockMs;
     err.isAuthFail = false;

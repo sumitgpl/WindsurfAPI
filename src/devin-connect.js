@@ -3669,7 +3669,7 @@ export async function* streamChat({
         const finishUsage = normalizeConnectUsage(lastUsage);
         // G3 (Q1 audit §7): an end-of-stream frame with an ANSWER on it but NO
         // stopReason is a truncated turn, not a finished one (S01
-        // docs/upstream-protocol.md:106: "缺 stopReason 的干净 EOF = 截断不是正常结束",
+        // docs/upstream-protocol.md:106: a clean EOF without stopReason is a truncation, not a normal end,
         // measured on a real incident where a coding agent marked the task complete
         // on a half answer). `lastFinish === null` therefore cannot be allowed to
         // reach a consumer as "no reason yet", because every consumer defaults a

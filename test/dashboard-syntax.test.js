@@ -267,8 +267,8 @@ describe('dashboard markup contract', () => {
 
   test('recent merged PR contributors are represented in dashboard and README credits', () => {
     const contributorData = JSON.parse(readFileSync(join(root, 'src/dashboard/data/contributors.json'), 'utf8'));
-    const readme = readFileSync(join(root, 'README.md'), 'utf8');
-    const readmeEn = readFileSync(join(root, 'README.en.md'), 'utf8');
+    const readme = readFileSync(join(root, 'README.zh-CN.md'), 'utf8');
+    const readmeEn = readFileSync(join(root, 'README.md'), 'utf8');
     const required = [
       { login: 'MatrixNeoKozak', pr: 195 },
       { login: 'brandonedley', pr: 201 },

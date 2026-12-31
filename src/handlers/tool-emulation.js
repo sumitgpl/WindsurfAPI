@@ -473,8 +473,8 @@ export function pickToolDialect(modelKey, provider, route = null) {
     // #115 originally gated gpt_native to responses to avoid surprising
     // existing chat clients; the 5.4+ family is new enough that the gate
     // no longer buys safety there. 5.1/5.2/5.3 keep the original behavior.
-    // devin_connect 路径传原始 params.model（连字符形态 gpt-5-4-medium）——
-    // 先折叠 dashed 再匹配，两种拼写都覆盖。
+    // The devin_connect path passes the raw params.model (dashed form gpt-5-4-medium),
+    // so fold to dashes before matching; both spellings are covered.
     const isGpt54Plus = /^gpt-5-[456](?:-|$)/.test(dashed);
     if (forceAll || route === 'responses' || isGpt54Plus) return 'gpt_native';
   }
@@ -483,7 +483,7 @@ export function pickToolDialect(modelKey, provider, route = null) {
 
 // Serialize a stored tool_call back into the dialect the model originally
 // emitted, so model.see(history) matches model.emit(now). See issue #86
-// "上下文会丢" for the user-visible symptom of the OpenAI-JSON-XML serializer
+// "context gets lost" for the user-visible symptom of the OpenAI-JSON-XML serializer
 // being used unconditionally for GLM/Kimi history.
 function formatAssistantToolCallForDialect(name, parsedArgs, dialect, _id) {
   if (dialect === 'glm47') {
@@ -1522,7 +1522,7 @@ export function normalizeMessagesForCascade(messages, tools, options = {}) {
       // Serialize past tool_calls back into the cascade history using the
       // dialect the model itself emits — otherwise GLM/Kimi see their own
       // prior calls in a foreign format and the conversation loses
-      // continuity (issue #86 "上下文会丢"). Default JSON-XML still applies
+      // continuity (issue #86 "context gets lost"). Default JSON-XML still applies
       // for OpenAI/Anthropic/Gemini-style models.
       // Note: m.reasoning_content is intentionally dropped on assistant history rebuild:
       // upstream swe-1-7 accepts outgoing tag #11 but ignores it (0/3 causal effect),

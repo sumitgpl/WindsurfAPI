@@ -1499,7 +1499,7 @@ function buildAnthropicUsage(usage, cachePolicy = null) {
     usedEstimate = true;
     cacheCreationFlat = cachePolicy.estCacheCreationTokens;
     // B7: clamp the estimate to the total prompt — the estimate and promptTotal
-    // share the same口径 (both from estimateRequestPromptTokens), so the prefix
+    // share the same basis (both from estimateRequestPromptTokens), so the prefix
     // can never legitimately exceed the whole prompt. Defends against skew.
     if (promptTotal > 0) cacheCreationFlat = Math.min(cacheCreationFlat, promptTotal);
     // C6: use the per-TTL prefix estimate from extractCachePolicy so a mixed
@@ -1587,7 +1587,7 @@ class AnthropicStreamTranslator {
     // fill cache_creation_input_tokens when upstream reports none (see
     // buildAnthropicUsage). null when the request had no cache_control markers.
     this.cachePolicy = cachePolicy;
-    // A1: LOCAL prompt-token estimate (estimateRequestPromptTokens口径, identical
+    // A1: LOCAL prompt-token estimate (estimateRequestPromptTokens basis, identical
     // to count_tokens) used to PREFILL message_start.usage.input_tokens / cache_*
     // instead of the all-zero placeholder Anthropic's own server never sends.
     // Official SDKs read input_tokens from message_start and only accumulate
@@ -1698,7 +1698,7 @@ class AnthropicStreamTranslator {
     // than all-zero. We route the estimate through buildAnthropicUsage with a
     // synthetic upstream-usage object (only prompt_tokens known; no upstream
     // output/cache-read yet) so the input_tokens / cache_creation split uses the
-    // exact same口径 as the final message_delta — the delta later overrides this
+    // exact same basis as the final message_delta — the delta later overrides this
     // with the authoritative upstream numbers. output_tokens stays 0 at start and
     // is accumulated by the client from subsequent message_delta events.
     // (estimate — true input_tokens require the upstream; see buildAnthropicUsage.)
@@ -2447,7 +2447,7 @@ export async function handleMessages(body, context = {}) {
   // anthropicToOpenAI attaches __cachePolicy only when the request carried
   // cache_control breakpoints; reuse it for the local cache-token estimate.
   const cachePolicy = openaiBody.__cachePolicy || null;
-  // A1: LOCAL prompt-token estimate over the original Anthropic body, same口径
+  // A1: LOCAL prompt-token estimate over the original Anthropic body, same basis
   // as count_tokens (estimateRequestPromptTokens). Used to prefill the streaming
   // message_start.usage so official SDKs read a non-zero input_tokens there
   // instead of the old all-zero placeholder. (cache_control deletion inside
@@ -2672,7 +2672,7 @@ function anthropicBlockTokens(block) {
 // prompt, every message's content blocks, and tool schemas — all weighted with
 // the same CJK-aware estimateTextTokens used everywhere else. Both count_tokens
 // (below) and the streaming message_start prefill (A1) call this so the two
-// paths always report the SAME estimate口径. Returns the raw sum (no Math.max
+// paths always report the SAME estimate basis. Returns the raw sum (no Math.max
 // floor) so callers can decide their own flooring.
 function estimateRequestPromptTokens(body) {
   let tokens = 0;

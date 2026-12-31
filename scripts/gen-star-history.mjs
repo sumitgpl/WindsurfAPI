@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// 生成 Star History SVG —— 自托管方案（不依赖 star-history 第三方服务）
-// 用法: GITHUB_TOKEN 可选; node scripts/gen-star-history.mjs
-// 输出: assets/star-history.svg
+// Generates the Star History SVG ourselves (no dependency on the star-history service)
+// Usage: GITHUB_TOKEN is optional; node scripts/gen-star-history.mjs
+// Output: assets/star-history.svg
 'use strict';
 
 import fs from 'node:fs';
@@ -14,10 +14,10 @@ const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'do
 async function fetchStars() {
   let token = process.env.GITHUB_TOKEN || '';
   if (!token) {
-    try { token = execSync('gh auth token', { encoding: 'utf8' }).trim(); } catch (e) { /* CI 无 gh 时忽略 */ }
+    try { token = execSync('gh auth token', { encoding: 'utf8' }).trim(); } catch (e) { /* ignored when CI has no gh */ }
   }
   const headers = {
-    'Accept': 'application/vnd.github.star+json',  // starred_at 时间戳
+    'Accept': 'application/vnd.github.star+json',  // starred_at timestamps
     'User-Agent': 'star-history-gen',
     ...(token ? { 'Authorization': 'Bearer ' + token } : {}),
   };
@@ -32,11 +32,11 @@ async function fetchStars() {
     for (const s of batch) {
       if (s.starred_at) stars.push(s.starred_at);
     }
-    // 检查是否还有下一页
+    // Check whether there is another page
     const link = res.headers.get('link') || '';
     if (!/rel="next"/.test(link)) break;
     page++;
-    if (page > 200) break;  // 安全阀
+    if (page > 200) break;  // safety limit
   }
   return stars;
 }
@@ -75,25 +75,25 @@ function makeSvg(stars) {
     .dot { fill: #f5c518; }
   </style>`);
   lines.push(`<rect class="bg" width="${W}" height="${H}" rx="12"/>`);
-  // 网格线（0/25/50/75/100%）
+  // Grid lines (0/25/50/75/100%)
   for (const f of [0, .25, .5, .75, 1]) {
     const y = padT + (H - padT - padB) * (1 - f);
     lines.push(`<line class="grid" x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"/>`);
     lines.push(`<text class="label" x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${Math.round(stars.length * f)}</text>`);
   }
-  // 基线
+  // Baseline
   lines.push(`<line class="axis" x1="${padL}" y1="${(H - padB).toFixed(1)}" x2="${W - padR}" y2="${(H - padB).toFixed(1)}"/>`);
-  // 辉光 + 主线
+  // Glow + main line
   lines.push(`<polyline class="glow" points="${points}"/>`);
   lines.push(`<polyline class="line" points="${points}"/>`);
-  // 终点圆点
+  // End dot
   const lx = X(stars[stars.length - 1]), ly = Y(stars.length);
   lines.push(`<circle class="dot" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4"/>`);
-  // 月份标签
+  // Month labels
   for (const { x, label } of monthLabels) {
     lines.push(`<text class="label" x="${x.toFixed(1)}" y="${H - padB + 22}" text-anchor="middle">${label}</text>`);
   }
-  // 信息
+  // Text
   lines.push(`<text class="big" x="${padL}" y="${padT + 20}">${finalStar.toLocaleString('en-US')} stars</text>`);
   lines.push(`<text class="sub" x="${padL}" y="${padT + 40}">${firstDate} → ${lastDate} · ${REPO}</text>`);
   lines.push(`</svg>`);
@@ -101,12 +101,12 @@ function makeSvg(stars) {
 }
 
 (async () => {
-  console.log('拉取 star 数据…');
+  console.log('Fetching star data…');
   const stars = await fetchStars();
-  console.log(`共 ${stars.length} 条 star 记录`);
+  console.log(`${stars.length} stars found`);
   const svg = makeSvg(stars);
-  if (!svg) { console.error('无数据'); process.exit(1); }
+  if (!svg) { console.error('No data'); process.exit(1); }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, svg);
-  console.log('已写入', OUT);
-})().catch(e => { console.error('失败:', e.message); process.exit(1); });
+  console.log('Wrote', OUT);
+})().catch(e => { console.error('Failed:', e.message); process.exit(1); });

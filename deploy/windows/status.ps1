@@ -1,4 +1,4 @@
-﻿# WindsurfAPI 状态:RUNNING/STOPPED + PID + 端口 + 面板地址 + 日志尾。
+﻿# WindsurfAPI status: RUNNING/STOPPED + PID + port + dashboard address + end of the log.
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
@@ -7,7 +7,7 @@ $LogDir = Join-Path $Root 'logs'
 $PidFile = Join-Path $LogDir 'windsurfapi.pid'
 $EnvPath = Join-Path $Root '.env'
 
-# 从 .env / 环境变量读 PORT(勿硬编码)。
+# Read PORT from .env / the environment (do not hard-code it).
 $port = $env:PORT
 if (-not $port -and (Test-Path $EnvPath)) {
   foreach ($line in (Get-Content $EnvPath -Encoding UTF8)) {
@@ -21,7 +21,7 @@ $nodePid = $null
 if (Test-Path $PidFile) { $nodePid = (Get-Content $PidFile -Raw).Trim() }
 $alive = $nodePid -and (Get-Process -Id $nodePid -ErrorAction SilentlyContinue)
 
-# 端口监听探测(即使 pidfile 失效也能发现)。
+# Check whether the port is listening (works even when the pidfile is stale).
 $portListening = $false
 try {
   $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
@@ -30,22 +30,22 @@ try {
 
 Write-Host ''
 if ($alive) {
-  Write-Host "状态:  RUNNING" -ForegroundColor Green
+  Write-Host "Status: RUNNING" -ForegroundColor Green
   Write-Host "PID:    $nodePid"
 } elseif ($portListening) {
-  Write-Host "状态:  运行中但 pidfile 缺失/失效(端口 $port 在监听)" -ForegroundColor Yellow
+  Write-Host "Status: running, but the pidfile is missing or stale (port $port is listening)" -ForegroundColor Yellow
 } else {
-  Write-Host "状态:  STOPPED" -ForegroundColor Red
+  Write-Host "Status: STOPPED" -ForegroundColor Red
 }
-$portState = if ($portListening) { '监听中' } else { '未监听' }
-Write-Host "端口:  $port ($portState)"
-Write-Host "面板:  http://127.0.0.1:$port/dashboard"
+$portState = if ($portListening) { 'listening' } else { 'not listening' }
+Write-Host "Port:   $port ($portState)"
+Write-Host "Dashboard: http://127.0.0.1:$port/dashboard"
 
 $date = Get-Date -Format 'yyyy-MM-dd'
 $supLog = Join-Path $LogDir "supervisor-$date.log"
 if (Test-Path $supLog) {
   Write-Host ''
-  Write-Host "--- $supLog 末 15 行 ---" -ForegroundColor DarkGray
+  Write-Host "--- last 15 lines of $supLog ---" -ForegroundColor DarkGray
   Get-Content $supLog -Tail 15 -Encoding UTF8
 }
 Write-Host ''

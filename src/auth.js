@@ -3404,7 +3404,7 @@ export function removeAccount(id) {
 
 // L2 (2026-07-10): degraded-serve fallback. When the hard filter leaves ZERO
 // candidates, this picks the "least-bad" account to serve anyway rather than
-// returning null → 429. This is KiroStudio's "全池 unusable 也挑最不坏的一个"
+// returning null → 429. This is KiroStudio's "even when the whole pool is unusable, pick the least bad one"
 // philosophy: in a small pool a TRANSIENT throttle on the only account should
 // degrade service, not black it out.
 //
@@ -5554,7 +5554,7 @@ export const ACCOUNT_SORT_VALUES = Object.freeze(['quota_weekly', 'balance', 'la
 function accountMatchesQuery(a, { filter = '', tier = '', q = '', status = '', now = Date.now() }) {
   if (filter === 'flagged') {
     // "Needs attention" is one predicate, shared with the KPI strip: every
-    // state except 正常 and 手动停用. It used to be a hand-written OR that
+    // state except active and manually disabled. It used to be a hand-written OR that
     // missed quota-cooled/capacity/near-limit accounts while the KPI counted a
     // different set — the two numbers then disagreed on the same page.
     const state = resolveAccountState(a, now);
@@ -5622,9 +5622,9 @@ export function getAccountListStats() {
   let reauth = 0;
   const byTier = { pro: 0, free: 0, unknown: 0, expired: 0 };
   // One bucket per resolveAccountState() value. The KPI strip is a PARTITION
-  // over these (正常 / 已停用 / 需处理), not a pile of overlapping predicates:
-  // 3.9.53 counted banned/reauth/error accounts as "停用" AND again as
-  // "需关注", so the six cells looked additive and were not.
+  // over these (active / disabled / needs attention), not a pile of overlapping predicates:
+  // 3.9.53 counted banned/reauth/error accounts as "disabled" AND again as
+  // "needs attention", so the six cells looked additive and were not.
   const stateCounts = Object.fromEntries(ACCOUNT_STATE_VALUES.map((state) => [state, 0]));
   // Billing owner → the one balance that owner reports. Teams share a single
   // on-demand balance across every member; summing per account multiplied it.
@@ -5658,8 +5658,8 @@ export function getAccountListStats() {
   let balanceTotal = 0;
   for (const entry of balanceByOwner.values()) balanceTotal += entry.balance;
   const total = accounts.length;
-  // 需处理 = every state except 正常 and 手动停用. The same predicate as
-  // `filter=flagged`, so the KPI and the "仅异常" filter cannot disagree.
+  // Needs attention = every state except active and manually disabled. The same predicate as
+  // `filter=flagged`, so the KPI and the "problems only" filter cannot disagree.
   const attention = total - stateCounts.active - stateCounts.disabled;
   return {
     ...getAccountCount(),
@@ -5667,7 +5667,7 @@ export function getAccountListStats() {
     attention,
     flagged: attention,
     rateLimited,
-    // 已停用 means the operator disabled it — nothing else.
+    // Disabled means the operator disabled it — nothing else.
     disabled: stateCounts.disabled,
     banned,
     reauth,
@@ -6785,15 +6785,11 @@ export function emitNoAuthWarnings(bindHost = '0.0.0.0') {
   const lines = [
     '+------------------------------------------------------------------+',
     '| WARNING: AUTHENTICATION IS NOT CONFIGURED                        |',
-    '| 警告：当前服务未配置访问认证                                      |',
     '|                                                                  |',
     '| This server is listening beyond localhost. Set API_KEY before     |',
     '| exposing REST APIs, and set DASHBOARD_PASSWORD for dashboard      |',
     '| write operations (v2.0.55: API_KEY no longer doubles as the       |',
     '| dashboard admin password on public binds — set both).             |',
-    '| 服务正在非本机地址监听。公网/内网暴露前请配置 API_KEY，并为        |',
-    '| Dashboard 写接口配置 DASHBOARD_PASSWORD（v2.0.55 起公网 bind 上    |',
-    '| API_KEY 不再回落作为 Dashboard 密码 — 两个都必须显式配置）。      |',
     '+------------------------------------------------------------------+',
   ];
   for (const line of lines) log.warn(line);

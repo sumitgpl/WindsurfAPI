@@ -6,8 +6,8 @@
 
 ## Root
 
-- `README.md` — Chinese main README: install, API surfaces, model catalog, dashboard, release/secret boundary. — stale → fixed (D9: signature paragraph now covers image-digest and release-attestation; release count stated; Claude 80 / Gemini 26 rechecked)
-- `README.en.md` — English mirror of the main README. — stale → fixed (D9: signature paragraph now covers image-digest and release-attestation; release count stated; Claude 80 / Gemini 26 rechecked)
+- `README.zh-CN.md` — Chinese README: install, API surfaces, model catalog, dashboard, release/secret boundary. — stale → fixed (D9: signature paragraph now covers image-digest and release-attestation; release count stated; Claude 80 / Gemini 26 rechecked)
+- `README.md` — English main README. — stale → fixed (D9: signature paragraph now covers image-digest and release-attestation; release count stated; Claude 80 / Gemini 26 rechecked)
 - `AGENTS.md` — Repository operating notes: work loop, test/gate commands, landmines, local assets. — current (local, gitignored)
 - `CHANGELOG.md` — Version index and release summaries; banner and table both state the release-notes count. — current (221 release notes / 229 tags, 2026-11-11)
 - `CONTRIBUTING.md` — Merge bar, review rules, testing/gate instructions and contribution conventions. — stale → fixed (Windows inert set 4→6 paths; current-count pointer moved to HANDOFF-SUMMARY §Verify + acceptance §3)

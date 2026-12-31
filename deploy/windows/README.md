@@ -1,75 +1,75 @@
-# WindsurfAPI — Windows 后台运行
+# WindsurfAPI — running in the background on Windows
 
-零依赖(纯 `schtasks` + `wscript` + PowerShell)把网关在 Windows 上以隐藏后台、开机自启、崩溃自愈的方式跑起来。不碰 `src/`,只是外挂启动/监督层。
+Runs the gateway hidden in the background on Windows, starts it at sign-in and restarts it after a crash, with no dependencies (only `schtasks` + `wscript` + PowerShell). It does not touch `src/`; it is only a start and supervision layer around it.
 
-## 两种跑法
+## Ways to run it
 
-**A. 单 exe(开箱即用,无需装 Node)** —— 类似 KiroStudio 的 `kirostudio.exe`。
-从 [GitHub Releases](https://github.com/dwgx/WindsurfAPI/releases) 下载 `windsurfapi.exe`(每个 `v*` tag 由 CI 的 windows runner 打包,已 smoke 验证能起 + 出面板),放进任意空文件夹,双击即跑:
-  - exe 内置默认:`DEVIN_CONNECT=1`(纯 HTTP 路,不需要 Linux 专用的 language server)、`HOST=127.0.0.1`(仅本机,不暴露局域网)、`PORT=3003`。
-  - **所有状态存到 exe 同目录的 `Windsurf_data/` 文件夹**(accounts.json / stats / logs),与程序内部的只读快照隔离。想换位置可在同目录 `.env` 里设 `DATA_DIR=`。
-  - **首次运行会自动打开** `http://127.0.0.1:3003/dashboard`(之后启动不再自动开;`WINDSURFAPI_NO_OPEN=1` 可关掉)。
-  - 首次运行若同目录没有 `API_KEY` / `DASHBOARD_PASSWORD`,exe 会**自动生成**强随机值,写入同目录 `.env`,并在控制台打印一次。下次启动沿用,不必手写。要自己设,在 `.env` 里覆盖即可。
-  - 关窗口 = 停止。换新版 = 下载新 exe 覆盖,`Windsurf_data/` 与 `.env` 不动。
-  - **先验签再运行**(v3.10.0 起):每个资产都带 cosign keyless 签名。把 exe、`SHA256SUMS` 及同名 `.sig` / `.pem` / `.sigstore.json` 下载到同一目录,按 [docs/RELEASE-SIGNING.md](../../docs/RELEASE-SIGNING.md) 用 `cosign verify-blob --bundle ...` 验证,再用 `Get-FileHash` 核对已验签的清单。exe 会读取同目录的 `.env` 和 `accounts.json`,不要运行未验证的下载。
+**A. Single exe (works out of the box, no Node needed)**, similar to KiroStudio's `kirostudio.exe`.
+Download `windsurfapi.exe` from [GitHub Releases](https://github.com/dwgx/WindsurfAPI/releases) (CI's Windows runner packages one for every `v*` tag and smoke-tests that it starts and serves the dashboard), put it in any empty folder and double-click it:
+  - Built-in defaults: `DEVIN_CONNECT=1` (pure HTTP path, no need for the Linux-only language server), `HOST=127.0.0.1` (this machine only, not visible on your network), `PORT=3003`.
+  - **All state goes into the `Windsurf_data/` folder next to the exe** (accounts.json / stats / logs), separate from the read-only snapshot inside the program. To use another place, set `DATA_DIR=` in the `.env` next to the exe.
+  - **The first run opens** `http://127.0.0.1:3003/dashboard` automatically (later starts do not; `WINDSURFAPI_NO_OPEN=1` turns it off).
+  - If there is no `API_KEY` / `DASHBOARD_PASSWORD` next to the exe on the first run, it **generates strong random values**, writes them to `.env` in the same folder and prints them once in the console. Later starts reuse them, so you do not need to write them yourself. To choose your own, change them in `.env`.
+  - Closing the window stops it. To update, replace the exe with the new one; `Windsurf_data/` and `.env` stay as they are.
+  - **Verify the signature before running** (since v3.10.0): every asset has a cosign keyless signature. Download the exe, `SHA256SUMS` and the matching `.sig` / `.pem` / `.sigstore.json` files into one folder, verify with `cosign verify-blob --bundle ...` as described in [docs/RELEASE-SIGNING.md](../../docs/RELEASE-SIGNING.md), then compare `Get-FileHash` with the verified list. The exe reads `.env` and `accounts.json` from its own folder, so do not run an unverified download.
 
-**B. 源码 + 脚本(需装 Node 22.13+,零 npm 依赖)** —— 开发/自更新首选,`git pull` 即拉最新。
-双击 `start.bat`(见下),它生成 `.env` + 打印密钥 + 前台监督循环。
+**B. Source + scripts (needs Node 22.13+, no npm dependencies)**: best for development and self-update, `git pull` gets the latest code.
+Double-click `start.bat` (see below). It creates `.env`, prints the keys and enters the foreground supervisor loop.
 
-**C. 系统匣托盘(推荐,零黑窗)** —— 双击 `tray.vbs`,右下角系统匣出现图标,右键菜单【打开面板 / 复制面板密码 / 复制 API Key / 状态 / 重启 / 退出】。
-`tray.ps1` **自动双模式**:同目录有 `windsurfapi.exe` → 启单 exe(零依赖,无需 Node);否则 → 启 `node src\index.js`(源码模式)。CI 打的 `windsurfapi-windows.zip` 就是「exe + 托盘脚本」同目录打包,解压双击 `tray.vbs` 即用。`.env`/`logs` 落在脚本(exe)同目录,与 `config.js` 的 `dirname(process.execPath)` 一致,密钥/数据同处。托盘内建崩溃监督(退出码 75/0 重启、连续 5 次异常停并弹窗)。
+**C. System tray (recommended, no black window)**: double-click `tray.vbs`. An icon appears in the system tray at the bottom right, with this right-click menu: Open dashboard / Copy dashboard password / Copy API key / Status / Restart / Exit.
+`tray.ps1` **picks its mode automatically**: with `windsurfapi.exe` in the same folder it starts the single exe (no dependencies, no Node); otherwise it starts `node src\index.js` (source mode). The `windsurfapi-windows.zip` built by CI contains the exe and the tray scripts in one folder: unzip it and double-click `tray.vbs`. `.env`/`logs` go into the script (exe) folder, the same as `dirname(process.execPath)` in `config.js`, so keys and data stay together. The tray has built-in crash supervision (exit codes 75/0 restart; 5 abnormal exits in a row stop it and show a message).
 
-## 快速开始(源码方式)
+## Quick start (from source)
 
-1. **首次引导**:双击 `start.bat`。它会:
-   - 校验 Node ≥ 22.13
-   - 幂等生成项目根 `.env`(UTF-8 无 BOM),填缺失键:`PORT=3003`、`HOST=127.0.0.1`、强随机 `API_KEY` / `DASHBOARD_PASSWORD`、`DEVIN_CONNECT=1`
-   - 打印两把密钥 + 面板地址 `http://127.0.0.1:3003/dashboard`
-   - 进入前台监督循环(可 Ctrl-C 优雅停,最利首次调试)
-2. **登录面板**:浏览器开 `http://127.0.0.1:3003/dashboard`,用打印出的 `DASHBOARD_PASSWORD` 登录,到 accounts 页加一个 Windsurf/Devin session token。
-3. **装成开机自启后台**:`install-task.bat`(注册登录时计划任务,隐藏分离进程)。之后 `status.bat` 看状态,`stop.bat` 停,`uninstall-task.bat` 卸。
+1. **First-run setup**: double-click `start.bat`. It:
+   - checks for Node ≥ 22.13
+   - creates the project `.env` (UTF-8, no BOM), safe to repeat, and fills in missing keys: `PORT=3003`, `HOST=127.0.0.1`, strong random `API_KEY` / `DASHBOARD_PASSWORD`, `DEVIN_CONNECT=1`
+   - prints both keys and the dashboard address `http://127.0.0.1:3003/dashboard`
+   - enters the foreground supervisor loop (Ctrl-C stops cleanly, best for first-time debugging)
+2. **Sign in to the dashboard**: open `http://127.0.0.1:3003/dashboard`, sign in with the printed `DASHBOARD_PASSWORD` and add a Windsurf/Devin session token on the Accounts page.
+3. **Start automatically in the background**: `install-task.bat` registers a scheduled task that runs at sign-in as a hidden, detached process. After that, `status.bat` shows the status, `stop.bat` stops it and `uninstall-task.bat` removes it.
 
-## 脚本清单
+## Scripts
 
-| 脚本 | 作用 |
+| Script | Purpose |
 |---|---|
-| `start.bat` / `start.ps1` | 首次引导(生成 `.env`+密钥)+ 前台监督循环 |
-| `run.ps1` | 监督循环内核(退出码路由 + pidfile + 日志 Tee) |
-| `run.bat` | 已有 `.env`,直接跑前台监督循环 |
-| `run-background.bat` / `run.vbs` | 一次性隐藏后台(不注册任务,不跨重启) |
-| `install-task.bat` / `install-task.ps1` | 注册开机自启计划任务(主后台方案) |
-| `uninstall-task.bat` | 移除计划任务 |
-| `stop.bat` / `stop.ps1` | 停机(优雅优先,超时 `/F` 兜底)。所有权绑定:只动「命令行启动的脚本 ∈ 本目录」的监督者与代际吻合的 node,PID 复用/它装同名脚本一律不动手 |
-| `ownership.psm1` | 所有权判定辅助模块(纯函数):监督者选择、代际校验、pidfile 元数据读写,供 stop/run/tray 共用 |
-| `status.bat` / `status.ps1` | 状态(RUNNING/STOPPED + PID + 端口 + 日志尾) |
-| `restart.bat` | 重启 |
-| `update.bat` | `git pull --ff-only` 拉新码(解释执行不锁文件,无需先停) |
-| `tray.vbs` / `tray.ps1` / `tray.bat` | 系统匣托盘(双模式:同目录有 exe 启 exe,否则启 node)+ 右键复制密码/API Key |
-| `gen-icon.ps1` / `windsurfapi.ico` | 托盘 W 波浪图标(生成脚本 + 成品) |
+| `start.bat` / `start.ps1` | First-run setup (creates `.env` + keys) + foreground supervisor loop |
+| `run.ps1` | The supervisor loop itself (exit code handling + pidfile + log output) |
+| `run.bat` | With an existing `.env`, goes straight to the foreground supervisor loop |
+| `run-background.bat` / `run.vbs` | Hidden background run, once (registers no task, does not survive a reboot) |
+| `install-task.bat` / `install-task.ps1` | Registers the scheduled task that starts at sign-in (the main background method) |
+| `uninstall-task.bat` | Removes the scheduled task |
+| `stop.bat` / `stop.ps1` | Stops it (gracefully first, `/F` after a timeout). Bound to ownership: only touches a supervisor whose command line starts a script from this folder and a node process of the matching generation; a reused PID or a script of the same name elsewhere is never touched |
+| `ownership.psm1` | Helper module for ownership checks (pure functions): supervisor selection, generation check, pidfile metadata, shared by stop/run/tray |
+| `status.bat` / `status.ps1` | Status (RUNNING/STOPPED + PID + port + end of the log) |
+| `restart.bat` | Restarts |
+| `update.bat` | `git pull --ff-only` for new code (interpreted, files are not locked, no need to stop first) |
+| `tray.vbs` / `tray.ps1` / `tray.bat` | System tray (two modes: starts the exe when it is in the same folder, otherwise node) + right-click to copy the password/API key |
+| `gen-icon.ps1` / `windsurfapi.ico` | The W wave tray icon (generator script + result) |
 
-## 退出码语义(⚠️ 与 KiroStudio 相反)
+## Exit codes (⚠️ the opposite of KiroStudio)
 
-| 退出码 | 含义 | 监督动作 |
+| Exit code | Meaning | What the supervisor does |
 |---|---|---|
-| **75** | 自更新/面板 Update 请求重启(`EX_TEMPFAIL`) | 重启,重置崩溃计数 |
-| **0** | 优雅停机(Ctrl-C/SIGTERM,已抽干 SSE + 存盘) | 短暂可打断等待后重启(真实 Ctrl-C 会同时终结监督者,走不到重拉) |
-| **1**/其它 | 崩溃 / 启动抛错 / 端口占用重试耗尽 | 退避重启,连续 5 次后红框停机打印日志尾 |
+| **75** | Self-update/dashboard Update asked for a restart (`EX_TEMPFAIL`) | Restarts, resets the crash count |
+| **0** | Graceful shutdown (Ctrl-C/SIGTERM, SSE drained + state saved) | Restarts after a short, interruptible wait (a real Ctrl-C also ends the supervisor, so it never gets that far) |
+| **1**/other | Crash / startup error / port retries used up | Restarts with backoff; after 5 in a row it stops, shows a red box and prints the end of the log |
 
-不可照抄 KS 的「0=重启」循环——WS 里 **75** 才是「请重启我」信号,漏接会让面板 Update 按钮卡死。
+Do not copy KiroStudio's "0 = restart" loop: in this project **75** is the "please restart me" signal, and missing it leaves the dashboard Update button stuck.
 
-## Windows 特有注意
+## Windows notes
 
-### 停止操作的身份范围
+### What the stop command will touch
 
-`stop.ps1` 只识别本仓库启动器实际使用的形式：PowerShell `-File` 后的本安装绝对 `run.ps1` / `start.ps1` / `tray.ps1`，以及 WScript/CScript 的本安装绝对 `run.vbs` / `tray.vbs`。任意 `-Command`、编码命令、相对路径和文件内容里的路径提及都不作为归属证明。计划任务必须只有一个 Exec action，且由 WScript/CScript 实际执行本安装 `run.vbs`；同名任务或参数子串均不足以停止它。
+`stop.ps1` only recognises the forms this repository's launchers really use: this installation's absolute `run.ps1` / `start.ps1` / `tray.ps1` after PowerShell `-File`, and this installation's absolute `run.vbs` / `tray.vbs` under WScript/CScript. Any `-Command`, encoded command, relative path, or path mentioned inside a file is not proof of ownership. The scheduled task must have exactly one Exec action, in which WScript/CScript really runs this installation's `run.vbs`; a task with the same name or a matching piece of an argument is not enough to stop it.
 
-子进程票据保留原单行数字 `windsurfapi.pid`，并以 `windsurfapi.pid.meta` 记录 PID、CIM 创建时刻、安装根目录、source/exe 模式及唯一 receipt。发布与复验都使用 `Win32_Process.CreationDate` 的精确值，没有三秒身份容差。缺失、损坏、根目录或模式不匹配的 metadata 不退回父 PID 推断；旧版数字票据需要人工核对，正常重新启动后会生成新格式。
+The child process ticket keeps the original single-line number in `windsurfapi.pid`, and `windsurfapi.pid.meta` records the PID, the CIM creation time, the installation root, source/exe mode and a unique receipt. Publishing and re-checking both use the exact `Win32_Process.CreationDate` value, with no three-second tolerance. Missing, damaged, wrong-root or wrong-mode metadata does not fall back to guessing from the parent PID. Old number-only tickets need a manual check; the next normal start writes the new format.
 
-三个脚本通过同一 `windsurfapi.pid.lock` 串行化票据发布、读取与条件清理；清理只删除自己捕获的完整 receipt，保留并发启动的新票据。发出 `/F` 后必须再确认目标消失，查询失败或仍在运行时不宣称成功，也不删除票据。托盘同样在确认原 Process 对象退出前拒绝启动第二个实例。
+The three scripts share one `windsurfapi.pid.lock` to serialise publishing, reading and conditional cleanup of tickets. Cleanup only deletes the complete receipt it captured itself and keeps a new ticket from a concurrent start. After sending `/F`, the target must be confirmed gone; if the query fails or it is still running, success is not reported and the ticket is not deleted. The tray also refuses to start a second instance until it has confirmed that the original Process object has exited.
 
-限制：Windows 的 CIM 查询与随后按数字 PID 发出的 `Stop-Process` / `taskkill` 之间仍存在很短的非原子窗口；计划任务查询与 `/end` 也不是原子事务。这里缩小并校验每个动作前后的窗口，不声称具备操作系统级原子身份绑定。锁协议只协调这些启动脚本，不保护绕过协议直接改文件的外部写者。Windows 分发包必须同时携带 `ownership.psm1`；缺失时启动器在 spawn 前报错。
+Limits: on Windows there is still a very short non-atomic window between the CIM query and the `Stop-Process` / `taskkill` sent by numeric PID, and querying a scheduled task and `/end` are not one atomic operation either. This design narrows and checks the window around each action; it does not claim an atomic identity binding at operating system level. The lock only coordinates these launcher scripts and does not protect against an outside program changing the files directly. The Windows package must include `ownership.psm1`; without it the launcher reports an error before starting anything.
 
-- **`.env` 用 UTF-8 无 BOM 写**(`start.ps1` 用 `UTF8Encoding($false)`)。`config.js` 的 `.trim()` 恰好能剥掉首键 BOM,但仍以无 BOM 为准。`.bat` 全 ASCII,中文只在 `.ps1`。
-- **必须 `HOST=127.0.0.1`**:默认 `0.0.0.0` + 空 `API_KEY` = fail-closed 锁死(看似起来了实则 401)。
-- **必须 `DEVIN_CONNECT=1`**:language_server 仅 Linux/macOS;不设则面板能开但每个 completion 静默失败。
-- **`accounts.json` 原子写**:`taskkill /F` 不会截断它(tmp+rename),但优雅停更好(刷新池态 + 抽干在途)。监督者**阻塞等子进程完全退出再重启**,绝不用 `/F` 来「重启」。
+- **`.env` is written as UTF-8 without a BOM** (`start.ps1` uses `UTF8Encoding($false)`). `.trim()` in `config.js` happens to strip a BOM from the first key, but no BOM is the rule. All `.bat` files are ASCII.
+- **`HOST=127.0.0.1` is required**: the default `0.0.0.0` with an empty `API_KEY` is locked (fail-closed), so it looks started but returns 401.
+- **`DEVIN_CONNECT=1` is required**: language_server is Linux/macOS only; without the setting the dashboard opens but every completion fails silently.
+- **`accounts.json` is written atomically**: `taskkill /F` does not truncate it (tmp+rename), but a graceful stop is better (it saves the pool state and drains running requests). The supervisor **waits for the child to exit completely before restarting** and never uses `/F` to "restart".

@@ -126,7 +126,7 @@ function unaryCall(path, token, { signal, timeoutMs = 30000, extraBody } = {}) {
           // GetChatMessage. Classifying by HTTP status alone would read such a
           // blip as UNAUTHORIZED, and the liveness probe (probeAndRecoverConnect
           // Account) only force-re-logins on UNAUTHORIZED → a live token gets a
-          // needless re-login on a momentary hiccup (the #56/#57 母题). Route the
+          // needless re-login on a momentary hiccup (the #56/#57 pattern). Route the
           // body+code+status through the shared classifier so CAPACITY /
           // UPSTREAM_INTERNAL / RATE_LIMITED are surfaced as their transient
           // codes, and only a genuine auth death stays UNAUTHORIZED. Best-effort

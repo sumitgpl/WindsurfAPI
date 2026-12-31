@@ -1,10 +1,10 @@
 /*
- * WindsurfAPI · DevinAPI — 把 Windsurf / Devin 的云端模型变成 OpenAI / Anthropic / Gemini 标准 API。
- * 零 npm 运行时依赖。
+ * WindsurfAPI · DevinAPI — serves the Windsurf / Devin cloud models as standard OpenAI / Anthropic / Gemini APIs.
+  * No npm runtime dependencies.
  *
- * 项目完整历史（提交/版本/PR/issue/自伤账本）可视化：
+ * Full project history (commits/versions/PRs/issues/self-inflicted bugs), visualised:
  *   https://dwgx.github.io/WindsurfAPI/HISTORY-LEDGER-VIZ.html
- *   总账: docs/HISTORY-LEDGER.md · 逐条账: docs/HISTORY-LEDGER-2026-*.md
+ *   Main ledger: docs/HISTORY-LEDGER.md · entry by entry: docs/HISTORY-LEDGER-2026-*.md
  */
 
 // Logger must be imported first to patch log functions before other modules use them
@@ -202,7 +202,7 @@ async function main() {
   if (config.generatedCreds) {
     const c = config.generatedCreds;
     log.warn('################################################################');
-    log.warn('#           已为你自动生成密钥(请截图妥善保存)              #');
+    log.warn('#   Keys were generated for you. Save them somewhere safe.     #');
     log.warn('################################################################');
     // D6-LOGS (audit 2026-09-22): only these two lines carry generated credentials,
     // and `log.warn` is patched by dashboard/logger.js to copy every call into the
@@ -211,10 +211,10 @@ async function main() {
     // backups. The first-run display exists for the operator in front of the console,
     // so it goes straight to console.warn; the banner, the .env path and the failure
     // explanation below stay on the logger, where operators expect to find them.
-    if (c.DASHBOARD_PASSWORD) console.warn(`  面板登录密码 (DASHBOARD_PASSWORD): ${c.DASHBOARD_PASSWORD}`);
-    if (c.API_KEY) console.warn(`  网关调用密钥 (API_KEY):            ${c.API_KEY}`);
-    if (c.envPath) log.warn(`  已写入 ${c.envPath} — 下次启动沿用,无需重设。`);
-    else log.warn(`  (写入 .env 失败${c.persistError ? ': ' + c.persistError : ''} — 本次有效,重启会重新生成)`);
+    if (c.DASHBOARD_PASSWORD) console.warn(`  Dashboard password (DASHBOARD_PASSWORD): ${c.DASHBOARD_PASSWORD}`);
+    if (c.API_KEY) console.warn(`  API key (API_KEY):                       ${c.API_KEY}`);
+    if (c.envPath) log.warn(`  Saved to ${c.envPath}. The next start uses the same keys.`);
+    else log.warn(`  (Could not write .env${c.persistError ? ': ' + c.persistError : ''}. These keys work until the next restart, which generates new ones.)`);
     log.warn('################################################################');
   }
 

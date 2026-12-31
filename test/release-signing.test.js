@@ -35,8 +35,8 @@ import {
 
 const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
 const signingDoc = readFileSync(new URL('../docs/RELEASE-SIGNING.md', import.meta.url), 'utf8');
-const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-const readmeEn = readFileSync(new URL('../README.en.md', import.meta.url), 'utf8');
+const readme = readFileSync(new URL('../README.zh-CN.md', import.meta.url), 'utf8');
+const readmeEn = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const releaseRunbook = readFileSync(new URL('../docs/releases/README.md', import.meta.url), 'utf8');
 const docsIndex = readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8');
 const verifierScript = fileURLToPath(new URL('../scripts/verify-release-assets.mjs', import.meta.url));
@@ -178,8 +178,8 @@ describe('release signing workflow', () => {
 
   it('stops claiming releases are unsigned', () => {
     for (const [name, text] of [
-      ['README.md', readme],
-      ['README.en.md', readmeEn],
+      ['README.zh-CN.md', readme],
+      ['README.md', readmeEn],
       ['docs/releases/README.md', releaseRunbook],
       ['docs/README.md', docsIndex],
     ]) {

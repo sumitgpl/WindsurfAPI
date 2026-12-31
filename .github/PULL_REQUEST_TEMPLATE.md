@@ -40,7 +40,7 @@
       behaviour, not source text (the latter breaks on rename and misses real regressions)
 - [ ] 新开关**默认关**;若默认开,已加进 `test/default-on-switch-registry.test.js` 台账
       / New switches default OFF; a default-ON switch is registered in the ledger test
-- [ ] 加了开关就同步了文档 —— `.env.example`、`README.md`、`README.en.md`、
+- [ ] 加了开关就同步了文档 —— `.env.example`、`README.md`、`README.zh-CN.md`、
       `docs/ENV-SWITCHES.md`,守卫测试会逐个查
       / Switch documented in all four places (a guard test enforces this)
 - [ ] 涉及 wire 协议改动时,注明字段号**来源**;未经实测的坐标默认关并在注释里直说不确定

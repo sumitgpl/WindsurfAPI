@@ -110,7 +110,7 @@ function markCascadeTransportError(err) {
 }
 
 function resetCascadeTransportState(port) {
-  // Cascade warmup 的 HTTP/2 取消代表当前 LS 会话不可靠，清掉复用状态后让下一次请求重新建会话。
+  // An HTTP/2 cancel during Cascade warmup means the current LS session is unreliable; clear the reuse state so the next request starts a new session.
   closeSessionForPort(port);
   const lsEntry = getLsEntryByPort(port);
   if (!lsEntry) return;
@@ -586,7 +586,7 @@ const CASCADE_TIMEOUTS = {
   // pause emission for >25s mid-reasoning even though the planner is
   // actively working — Claude 4.5/4.6/4.7 -thinking variants do this on
   // hard math / multi-file analysis. Old behaviour killed those
-  // cascades at 25s of silence, surfacing as "思考 200 多秒之后会中断".
+  // cascades at 25s of silence, surfacing as "it stops after thinking for 200+ seconds".
   // Once we've seen ANY thinking emission this turn, fall back to a
   // longer ceiling (default 120s) so deep-think windows survive natural
   // pauses. Text-mode requests (no thinking) keep the strict 45s.

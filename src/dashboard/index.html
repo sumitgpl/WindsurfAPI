@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,8 +10,19 @@
     var t = localStorage.getItem('dashboard_theme') || 'dark';
     if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
   } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+  // The text built into this page is Chinese. Unless Chinese was chosen, keep the
+  // body hidden until I18n.setLocale() has applied the translation, so it never
+  // flashes. The timer reveals the page anyway if the locale file is slow.
+  (function (root) {
+    var lang = null;
+    try { lang = localStorage.getItem('lang'); } catch (e) {}
+    if (lang === 'zh' || lang === 'zh-CN') return;
+    root.setAttribute('data-i18n-pending', '');
+    setTimeout(function () { root.removeAttribute('data-i18n-pending'); }, 3000);
+  })(document.documentElement);
 </script>
 <style>
+html[data-i18n-pending] body { visibility: hidden; }
 :root {
   color-scheme: light;     /* native controls (date pickers, scrollbars) = light */
   /* ── Cool-neutral light theme (pre-workbuddy KiroStudio palette: zinc
@@ -4625,7 +4636,7 @@ tbody tr:hover td { background: var(--surface-2); }
 <script>
 // Comprehensive i18n system with locale bundles
 const I18n = {
-  locale: 'zh-CN',
+  locale: 'en',
   bundles: {},
   loaded: false,
 
@@ -4784,13 +4795,12 @@ const I18n = {
     this.locale = code;
     localStorage.setItem('lang', lang);
     this.apply();
+    document.documentElement.removeAttribute('data-i18n-pending');
   },
 
   async init() {
-    const saved = localStorage.getItem('lang');
-    const browser = navigator.language;
-    const defaultLang = saved || (browser.startsWith('zh') ? 'zh' : 'en');
-    await this.setLocale(defaultLang);
+    // English unless another language was picked with the language button.
+    await this.setLocale(localStorage.getItem('lang') || 'en');
   }
 };
 
@@ -4799,7 +4809,7 @@ function t(key, vars) { return I18n.t(key, vars); }
 
 const App = {
   password: localStorage.getItem('dp') || '',
-  lang: localStorage.getItem('lang') || 'zh',
+  lang: localStorage.getItem('lang') || 'en',
   sseConn: null,
   logEntries: [],
   pollers: {},
@@ -5387,8 +5397,8 @@ docker compose up -d --force-recreate</pre>
 
   navigate(panel) {
     // Removed pages stay reachable as aliases so old docs links do not 404:
-    // #windsurf-login opens the add modal on its 登录 tab; #bans lands on
-    // 账号管理 with 仅异常 on. Neither is a destination in the sidebar.
+    // #windsurf-login opens the add modal on its Sign in tab; #bans lands on
+    // Accounts with "problems only" on. Neither is a destination in the sidebar.
     if (panel === 'windsurf-login') {
       this.navigate('accounts');
       this.openAddAccountModal('login');
@@ -6115,7 +6125,7 @@ docker compose up -d --force-recreate</pre>
           <div style="color: var(--success-text);font-weight:600;margin-bottom:6px">${I18n.t('status.updateComplete', { before: this.esc(r.before), after: this.esc(r.after) })}</div>
           <div class="text-sm text-muted">${I18n.t('status.restarting')}</div>
           <pre style="margin-top:8px;font-size: 12px;max-height:200px;overflow:auto;padding:8px;background:var(--surface-2);border-radius:4px">${this.esc(r.pullOutput || '')}</pre>`;
-        // 失败回滚：更新后轮询健康，30s 内服务未恢复 → 提示 + 一键回滚按钮
+        // Failed update rollback: poll health after an update; if the service is not back within 30s, show a notice + a one-click rollback button
         this._pollHealthAfterUpdate(status, apply, {
           expectedCommit: r.after,
           previousPid: previousHealth?.pid,
@@ -6156,7 +6166,7 @@ docker compose up -d --force-recreate</pre>
     };
     const check = async () => {
       try {
-        // 轮询公共 /health（不是 /dashboard/api/*）—— dashboard API 没有 /health 路由
+        // Poll the public /health (not /dashboard/api/*): the dashboard API has no /health route
         const hr = await fetch('/health', { cache: 'no-store' });
         if (!hr.ok) throw new Error(`health ${hr.status}`);
         const h = await hr.json();
@@ -6170,7 +6180,7 @@ docker compose up -d --force-recreate</pre>
       if (tries < maxTries) {
         setTimeout(check, 2000);
       } else {
-        // 30s 未恢复 → 回滚提示 + 按钮
+        // Not back after 30s → rollback notice + button
         const rollback = document.getElementById('btn-rollback-update');
         status.innerHTML = `
           <div style="color: var(--error-text);font-weight:600;margin-bottom:6px">${I18n.t('status.updateFailed')}</div>
@@ -9072,7 +9082,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
     if (probe && probe.hasPassword === false) {
       if (probe.emailCode) {
         this.applyWindsurfLoginMethod(probe);
-        // Clicking 登录 on an email-code account is the operator asking for a
+        // Clicking Sign in on an email-code account is the operator asking for a
         // code — send one if none is outstanding, otherwise verify what they typed.
         if (!this._wlFlow) return this.windsurfSendEmailCode();
         return this.windsurfCompleteEmailCode();
@@ -9502,7 +9512,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
 
   setAccountsStatus(value) {
     const allowed = ['', 'active', 'disabled', 'banned', 'reauth', 'error', 'quota_cooled', 'rate_limited', 'capacity', 'near_limit', 'watch'];
-    // 需处理 is not a server state: it is the KPI's `filter=flagged` predicate.
+    // Needs attention is not a server state: it is the KPI's `filter=flagged` predicate.
     if (value === 'attention') {
       this.accountsFlagged = true;
       this.accountsStatus = '';
@@ -9698,10 +9708,10 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
   },
 
   // KPI strip: a PARTITION, not six overlapping counters.
-  //   账号总数 = 正常 + 已停用 + 需处理   (exactly, on every load)
-  //   已停用 = operator-disabled only — banned/reauth/error are 需处理
-  //   需处理 = the same predicate as `filter=flagged` (server counts both)
-  //   池余额 = one balance per billing owner (Teams share one; see auth.js)
+  //   Total accounts = active + disabled + needs attention   (exactly, on every load)
+  //   Disabled = operator-disabled only — banned/reauth/error are needs attention
+  //   Needs attention = the same predicate as `filter=flagged` (server counts both)
+  //   Pool balance = one balance per billing owner (Teams share one; see auth.js)
   // Every cell carries its own derivation in `title`: "where did this number
   // come from" is the one question a KPI must never dodge.
   renderAccountsKpis(stats = {}, total = 0) {
@@ -10189,7 +10199,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
     const drawer = document.getElementById('acct-drawer');
     if (!mask || !drawer) return;
     // Remembered for this tab session: reopening a drawer must not make the
-    // operator re-expand 高级信息 every time.
+    // operator re-expand Advanced details every time.
     try { this._advancedOpen = sessionStorage.getItem('acct_advanced_open') === '1'; } catch { this._advancedOpen = false; }
     this._drawerAccountId = id;
     this._drawerReturnFocus = document.activeElement;
@@ -10298,7 +10308,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
     this._drawerReturnFocus = null;
   },
 
-  // ─── Add-account modal (登录 / 粘贴 / 批量导入 / 本机扫描) ────────────
+  // ─── Add-account modal (sign in / paste / batch import / local scan) ────────────
   openAddAccountModal(tab = 'login', { email = '', accountId = null } = {}) {
     const overlay = document.getElementById('add-account-overlay');
     if (!overlay) return;
@@ -10427,8 +10437,8 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
     this.setAddModalTitle();
   },
 
-  // The modal title is the verb the user clicked: 登录 / 批量导入 / 粘贴凭证 /
-  // 本机扫描, or 重新登录 <email> while a re-auth binding is active.
+  // The modal title is the verb the user clicked: sign in / batch import / paste a credential /
+  // local scan, or sign in again <email> while a re-auth binding is active.
   setAddModalTitle() {
     const el = document.getElementById('add-modal-title');
     if (!el) return;
@@ -12378,7 +12388,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
             : '';
           // A promotion is the reason the row is free, and its end date is the
           // reason that will stop being true. Render both in the badge itself
-          // ("免费（促销至 2026-11-01）") instead of hiding the date in a tooltip:
+          // ("Free (promo until 2026-11-01)") instead of hiding the date in a tooltip:
           // the badge is what the operator scans, and "free" with no horizon is
           // how a promo quietly turns into a surprise bill.
           const promoDate = free === true && m.promoEndsAt ? String(m.promoEndsAt).slice(0, 10) : '';
@@ -12835,7 +12845,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
   // are still readable but feel calmer (warm amber for requests, soft
   // teal-mint for success, dusty coral for errors).
   // Read the SAME cool CSS chart tokens the overview trend uses, so the stats
-  // chart follows the theme and never regresses to the old warm "屎黄" amber.
+  // chart follows the theme and never regresses to the old warm amber.
   // Getters resolve live from CSS vars (single source of truth, JS↔CSS aligned).
   get _chartColors() {
     return {
@@ -14172,7 +14182,7 @@ void main(){ vec3 s=texture(u_scene,v_uv).rgb; vec3 g=texture(u_glow,v_uv).rgb; 
   // callers can safely append alpha suffixes like '+cc'.
   // Bar tint by error ratio: healthy=cool blue (--chart-req) → amber (--warn) as
   // errors creep in → red (--chart-err) when errors dominate. All from theme
-  // tokens so bars are cool by default (no warm amber "屎黄" base) and follow
+  // tokens so bars are cool by default (no warm amber base) and follow
   // the theme. hexToRgb tolerates #rgb/#rrggbb; token fallbacks are cool.
   _errorTintedColor(ratio) {
     // Discrete semantic buckets, NOT a continuous blue→amber→red mix. The old

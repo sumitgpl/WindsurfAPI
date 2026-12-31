@@ -1648,8 +1648,8 @@ export async function handleDashboardApi(method, subpath, body, req, res) {
       });
     }
     let mutationLockHandedOff = false;
-    // 失败回滚：reset 到最近一次 /self-update 记录的 before commit，重启。
-    // 与 forceReset 同级保护（AUTH-1）：本地领先或脏树时同样拒绝。
+    // Failed update rollback: reset to the "before" commit recorded by the last /self-update, then restart.
+    // Same protection as forceReset (AUTH-1): also refused when the checkout is ahead or dirty.
     try {
       try {
         // A previous rollback that is already confirmed by the running commit
@@ -1697,8 +1697,8 @@ export async function handleDashboardApi(method, subpath, body, req, res) {
             message: 'Rollback metadata must contain both the pre-update and post-update commit SHAs; refusing an unsafe legacy rollback point.',
           });
         }
-        // M2: 校验当前 HEAD 仍是更新后的 commit（before.json 记录了 after）——
-        // 若操作者更新后又提交了新代码，reset 会抹掉它，拒绝回滚。
+        // M2: check that HEAD is still the updated commit (before.json records "after").
+        // If the operator committed new code after updating, a reset would erase it, so refuse.
         currentHead ||= (await runGit(['rev-parse', 'HEAD'])).trim();
         if (currentHead !== afterCommit) {
           return json(res, 200, { ok: false, error: 'ERR_HEAD_MOVED', message: 'HEAD moved since the update — refusing rollback that would discard newer commits.' });
@@ -2557,8 +2557,8 @@ export async function handleDashboardApi(method, subpath, body, req, res) {
       hint: available
         ? ''
         : (reason === 'public_bind'
-          ? '此实例绑定在公网/0.0.0.0 上 — "本地" Windsurf 是远端服务器上的，不是你电脑里的，所以这个功能被拒绝（设计如此）。要导入本机 Windsurf 凭证请用 localhost 部署。'
-          : '只接受来自 127.0.0.1 的请求；当前调用来自 ' + (remote || '?') + '。'),
+          ? 'This server listens on a public address (0.0.0.0), so "local" Windsurf would mean the one on the server, not the one on your computer. Import is turned off here by design. To import from your own computer, run WindsurfAPI on localhost.'
+          : 'Only requests from 127.0.0.1 are accepted. This one came from ' + (remote || '?') + '.'),
     });
   }
 
@@ -3077,7 +3077,7 @@ export async function handleDashboardApi(method, subpath, body, req, res) {
         primary: 'server.codeium.com/exa.seat_management_pb.SeatManagementService/GetUserStatus',
         fallback: 'server.self-serve.windsurf.com/exa.seat_management_pb.SeatManagementService/GetUserStatus',
         protocol: 'Connect-RPC',
-        note: '内置 daily/weekly% 解析；wam-bundle 用的 GetPlanStatus 是同一 service 的另一个 RPC，返回字段被 GetUserStatus.planStatus 嵌套覆盖。',
+        note: 'Built-in daily/weekly% parsing. The GetPlanStatus used by wam-bundle is another RPC of the same service; its fields are covered by the nested GetUserStatus.planStatus.',
       },
       getCascadeModelConfigs: {
         primary: 'server.codeium.com/exa.api_server_pb.ApiServerService/GetCascadeModelConfigs',
@@ -3087,7 +3087,7 @@ export async function handleDashboardApi(method, subpath, body, req, res) {
       firebaseAuth: {
         primary: 'identitytoolkit.googleapis.com/v1/accounts:signInWithPassword',
         refreshUrl: 'securetoken.googleapis.com/v1/token',
-        note: 'Windsurf project Firebase API key 直连 — 同 WindsurfSwitch / wam-bundle 路径。',
+        note: 'Direct connection with the Windsurf project Firebase API key, same path as WindsurfSwitch / wam-bundle.',
       },
     });
   }

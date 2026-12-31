@@ -84,7 +84,7 @@ ALLOW_PRIVATE_PROXY_HOSTS=
 
 # ===== Backend: DEVIN_CONNECT (recommended, binary-less) =====
 # Pure HTTP to Devin cloud — no language_server binary needed. Add a Devin
-# account via the dashboard "登录取号" page, or scripts/devin-connect-login.mjs.
+# account via the dashboard Accounts page, or scripts/devin-connect-login.mjs.
 # The LS_* lines below are only for the legacy Cascade backend; leave as-is if
 # you use DEVIN_CONNECT.
 $DEVIN_CONNECT_LINE
@@ -126,6 +126,6 @@ if [ "$LS_FOUND" != "1" ]; then
   echo ""
   echo "Backend:   DEVIN_CONNECT (no language server needed)"
   echo "Next:      add an account, or every request will 401 —"
-  echo "             dashboard \"登录取号\" page, or:"
+  echo "             dashboard Accounts page, or:"
   echo "             LOGIN_REAL=1 node scripts/devin-connect-login.mjs <email> <password>"
 fi

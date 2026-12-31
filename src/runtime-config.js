@@ -536,7 +536,7 @@ const BREAKER_TUNABLES = {
   // L1 (2026-07-10): internal-error quarantine window. Cut from the historical
   // 300000 (5min) to 120000 (2min), toward KiroStudio's hard-won short-cooldown
   // philosophy (RESEARCH-RATELIMIT-DYNAMIC capped short cooldowns at 90s because
-  // a longer window "把小号池下一个卡住请求压死数分钟"). An upstream internal
+  // a longer window blocks a small pool for minutes after one stuck request). An upstream internal
   // error is a TRANSIENT backend fault that self-heals in seconds~a minute; 5min
   // was punitive. 2min (not 90s) keeps the value clean in the minute-granular
   // settings UI. In a multi-account pool this lets a quarantined account rejoin

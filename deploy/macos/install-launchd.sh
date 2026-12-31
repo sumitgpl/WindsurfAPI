@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# WindsurfAPI — 安装 macOS LaunchAgent（用户级开机自启）
-# 运行后关机重启均会自动后台启动 WindsurfAPI。
+# WindsurfAPI — install the macOS LaunchAgent (starts at login for this user)
+# After running this, WindsurfAPI starts in the background after every reboot.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -15,7 +15,7 @@ else
   EXE="$SCRIPT_DIR/windsurfapi-macos-x64"
 fi
 [ -f "$EXE" ] || EXE="$SCRIPT_DIR/windsurfapi-macos-arm64"
-[ -f "$EXE" ] || { echo "找不到可执行文件，请先放置 windsurfapi-macos-* 到 $SCRIPT_DIR" >&2; exit 1; }
+[ -f "$EXE" ] || { echo "Executable not found. Put windsurfapi-macos-* in $SCRIPT_DIR first" >&2; exit 1; }
 
 xattr -d com.apple.quarantine "$EXE" 2>/dev/null || true
 chmod +x "$EXE"
@@ -53,11 +53,11 @@ cat > "$PLIST_FILE" << PLISTEOF
 PLISTEOF
 
 launchctl load "$PLIST_FILE"
-echo "✅ LaunchAgent 已安装并启动: $PLIST_ID"
-echo "   日志: $SCRIPT_DIR/windsurfapi.log"
+echo "✅ LaunchAgent installed and started: $PLIST_ID"
+echo "   Log: $SCRIPT_DIR/windsurfapi.log"
 echo "   Dashboard: http://127.0.0.1:3003/dashboard"
 echo ""
-echo "管理命令:"
-echo "  停止:     launchctl stop $PLIST_ID"
-echo "  启动:     launchctl start $PLIST_ID"
-echo "  卸载:     ./uninstall-launchd.sh"
+echo "Manage it with:"
+echo "  Stop:      launchctl stop $PLIST_ID"
+echo "  Start:     launchctl start $PLIST_ID"
+echo "  Uninstall: ./uninstall-launchd.sh"

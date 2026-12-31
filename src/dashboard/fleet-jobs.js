@@ -93,7 +93,7 @@ function pruneJobs(now = Date.now()) {
  * Both operations target `status === 'active'` accounts: probing a banned or
  * disabled account cannot change anything, and refreshing a retired token only
  * produces a guaranteed failure. `excluded` reports how many pool members were
- * left out, so the UI can say "已排除 N 个非活跃账号" instead of silently
+ * left out, so the UI can say "N inactive accounts excluded" instead of silently
  * shrinking the denominator.
  */
 function selectTargets(ids) {

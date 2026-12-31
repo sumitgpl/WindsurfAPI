@@ -57,10 +57,11 @@ const VERSION_INFO = getVersionInfo();
 // bounding worst-case memory from a malicious/broken client.
 export const MAX_BODY_SIZE = 10 * 1024 * 1024;
 
-// G1: Anthropic 官方要求客户端发 `anthropic-version` 请求头(如 2023-06-01)。
-// 作为兼容代理我们取宽容路线:缺失不返 400,而是 warn + 回退默认版本(理由见
-// SPEC-G1);未知版本也不硬失败(向前兼容),原样接受并回写。当前翻译层不因版本
-// 分叉,故解析结果仅用于回写响应头 + 诊断日志。
+// G1: Anthropic requires clients to send an `anthropic-version` header (e.g. 2023-06-01).
+// As a compatibility proxy we are lenient: a missing header is not a 400 but a warning plus
+// the default version (reasons in SPEC-G1), and an unknown version is accepted and echoed
+// back (forward compatible). The translation layer does not branch on the version, so the
+// result is only used for the response header and diagnostic logs.
 const ANTHROPIC_DEFAULT_VERSION = '2023-06-01';
 const ANTHROPIC_KNOWN_VERSIONS = new Set(['2023-06-01', '2023-01-01']);
 
@@ -91,8 +92,8 @@ function rejectAccountAdmission(res, requestId, surface) {
   return json(res, status, withRequestId(status, { error: { type: 'api_error', message } }, requestId));
 }
 
-// 读取并归一 anthropic-version 请求头。返回生效版本字符串(缺失→默认)。
-// Node 已把头名小写化,直接取 req.headers['anthropic-version']。
+// Reads and normalises the anthropic-version request header. Returns the effective version
+// (default when missing). Node lower-cases header names, so read req.headers['anthropic-version'].
 export function resolveAnthropicVersion(req) {
   const raw = req && req.headers ? String(req.headers['anthropic-version'] || '').trim() : '';
   if (!raw) {
@@ -108,7 +109,7 @@ export function resolveAnthropicVersion(req) {
     return ANTHROPIC_DEFAULT_VERSION;
   }
   if (!ANTHROPIC_KNOWN_VERSIONS.has(raw)) {
-    // 向前兼容:未知/未来版本不拒绝,原样透传。
+    // Forward compatible: unknown/future versions are not refused, they pass through as is.
     log.warn('anthropic-version unrecognized: ' + raw.slice(0, 40) + ' (accepting as-is)');
   }
   return raw;

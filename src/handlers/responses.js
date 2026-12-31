@@ -1897,8 +1897,8 @@ class ResponsesStreamTranslator {
         ...this.responseBase('failed', this.outputItems.filter(Boolean)),
         error: {
           message: err?.message || 'Upstream stream error',
-          // O10: Responses 是 OpenAI 家族,其错误帧在 server.js 之前就写好 →
-          // 就地归一化内部词到官方 OpenAI type。
+          // O10: Responses belongs to the OpenAI family and its error frame is written
+          // before server.js, so map the internal word to the official OpenAI type here.
           type: normalizeOpenAIErrorType(http.type, http.status),
           code: err?.code || null,
           ...clientResetFields(err?.retry_after_ms),

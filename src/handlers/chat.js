@@ -4991,9 +4991,9 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
           // fallback — but leaving it on reqModelName means a rare fallback emits a
           // fingerprint keyed to a model we are no longer claiming to have run.
           const fp = systemFingerprint(connectDisplayModel);
-          // O10: 仅直连 OpenAI 客户端(route==='chat')在出口归一化 error.type;
-          // messages/gemini/responses 路由写入各自 translator 的 captureRes,
-          // 须保留内部词供其 remap。
+          // O10: normalise error.type on the way out only for direct OpenAI clients
+          // (route==='chat'). The messages/gemini/responses routes write to their own
+          // translator's captureRes and need the internal word kept for remapping.
           const isOpenAIClient = (body.__route || 'chat') === 'chat';
           // V-08: the Connect stream used to discard every write verdict, so a
           // slow reader bought unbounded upstream production. The adapter now
@@ -5022,8 +5022,8 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
           // producer behind a pressured socket. The frame is written once, after
           // any outstanding drain.
           const send = (data) => {
-            // O9/O12: connect 流 chunk 由 adapter 预置 fp；此处幂等补
-            // system_fingerprint 与 service_tier。error 帧不动。
+            // O9/O12: the adapter already sets fp on connect stream chunks; this adds
+            // system_fingerprint and service_tier idempotently. Error frames are untouched.
             applyChatCompletionCompatFields(data, fp);
             // G1 reverse leg: the model was told the WIRE names, so the tool_call
             // deltas it produces carry them. Map back before serialization, or an
@@ -5154,7 +5154,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
               const _sr = await streamChatCompletion(params, sink, meta);
               // Dashboard token-usage breakdown from the streaming connect path
               // (the return value carries the terminal usage). Was discarded
-              // before → "Token 用量分布" empty on connect deployments.
+              // before → "Token usage breakdown" empty on connect deployments.
               // Attribute under the SERVED name (connectDisplayModel), the same
               // name the response body/chunks carry and the non-stream arm files
               // under — reqModelName split one conversation across two buckets on
@@ -6140,7 +6140,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
   // shouldn't fire for that case. If we DO end up here with un-probed
   // accounts, surface a different message hinting at probe-pending state
   // rather than the misleading "model not entitled" — that error shaped
-  // user reports of "获取不到模型" / "添加账号后不能调用".
+  // user reports of "cannot get models" / "calls fail after adding an account".
   const accounts = getAccountList();
   const anyEligible = accounts.some(a =>
     a.status === 'active' && (a.availableModels || []).includes(routingModelKey)
@@ -6150,7 +6150,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
     // account — never one that's already been probed. An account can have a
     // resolved tier (e.g. 'expired') from the canary sweep while GetUserStatus
     // still returned empty (userStatusLastFetched=0); keying solely off
-    // userStatusLastFetched mislabeled those as "账号刚添加还未完成 tier 检测",
+    // userStatusLastFetched mislabeled those as "account just added, tier check not finished",
     // sending users to re-probe when the real cause is plan/tier. Treat an
     // account as probed once lastProbed>0, GetUserStatus landed, or tier resolved.
     const hasUnprobedActive = accounts.some(a => a.status === 'active' && !accountIsProbed(a));
@@ -6701,7 +6701,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
       log.warn(`Account ${safeAccountRef(acct)} rate-limited on ${displayModel}, trying next account`);
       continue;
     }
-    // Cascade transient 错误通常是上游或本地 LS 短暂抖动，先退避再切账号，避免连续打爆同一热窗口。
+    // Cascade transient errors are usually a brief upstream or local LS hiccup: back off before switching accounts, so the same hot window is not hit repeatedly.
     if (errType === 'upstream_deadline_exceeded') {
       break;
     }
@@ -6737,7 +6737,7 @@ async function _handleChatCompletionsInner(body, context, captureCacheGeneration
   // request ran out of time/turns. Returning the last result keeps its 504 and
   // its honest message instead of rewriting it as upstream_transient_error.
   if (lastErr?.body?.error?.type === 'upstream_deadline_exceeded') return lastErr;
-  // 所有账号都遇到 Cascade transient 时，账号轮换已经无法修复；返回明确错误，避免误报成限流或模型不可用。
+  // When every account hits a Cascade transient error, rotating accounts cannot help. Return a clear error so it is not misreported as rate limiting or an unavailable model.
   if (internalCount > 0 && tried.length > 0 && internalCount >= tried.length) {
     restoreCheckedOutReuse('all-internal-error chain');
     const lastIsTransport = isCascadeTransportError(lastErr);
@@ -7789,8 +7789,8 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
         },
       } : null;
       const fp = systemFingerprint(model);
-      // O10: 仅直连 OpenAI 客户端(route==='chat')归一化 error.type;
-      // messages/gemini/responses 路由须保留内部词供下游 translator remap。
+      // O10: normalise error.type only for direct OpenAI clients (route==='chat');
+      // messages/gemini/responses need the internal word kept for their translator's remap.
       const isOpenAIClient = (fpOpts?.route || 'chat') === 'chat';
 
       // ── Writer backpressure (C2 / V-08) ─────────────────────────────────
@@ -7842,8 +7842,8 @@ function streamResponse(id, created, model, modelKey, provider, messages, cascad
       const writeFrame = (text) => writer.writeFrame(text);
 
       const formatFrame = (data) => {
-        // O9/O12: 给每个 chat.completion.chunk 注入合成 system_fingerprint 与
-        // service_tier:'default'; error 帧不动。幂等 —— 已带值则不覆盖。
+        // O9/O12: add the synthetic system_fingerprint and service_tier:'default' to every
+        // chat.completion.chunk. Error frames are untouched. Idempotent: existing values are kept.
         applyChatCompletionCompatFields(data, fp);
         if (isOpenAIClient && data && data.error && typeof data.error.type === 'string') {
           data.error.type = normalizeOpenAIErrorType(data.error.type);

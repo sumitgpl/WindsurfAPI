@@ -439,7 +439,7 @@ fi
 FORCE_RESET="${WINDSURFAPI_UPDATE_FORCE_RESET:-0}"
 FORCE_UPDATE="${WINDSURFAPI_UPDATE_FORCE:-0}"
 
-# 版本门禁（tag gate）: normal OTA installs the newest published tag, not
+# Tag gate: normal OTA installs the newest published tag, not
 # origin/master HEAD. Post-tag release notes, generated assets, and work for
 # the next release must not make the published release impossible to install.
 # WINDSURFAPI_UPDATE_FORCE=1 explicitly opts into the untagged branch HEAD.
@@ -607,9 +607,9 @@ if [ -n "$LATEST_TAG" ]; then
     exit 1
   fi
   if [ "${UNRELEASED:-0}" -gt 0 ]; then
-    echo "    i 远端有 ${UNRELEASED} 个未发布提交；本次只安装 ${LATEST_TAG}"
+    echo "    i origin/master has ${UNRELEASED} unreleased commit(s); installing ${LATEST_TAG} only"
     if [ "$FORCE_UPDATE" = "1" ]; then
-      echo "      WINDSURFAPI_UPDATE_FORCE=1：改为跟随 origin/master"
+      echo "      WINDSURFAPI_UPDATE_FORCE=1: following origin/master instead"
     fi
   fi
 fi
@@ -644,7 +644,7 @@ if [ -n "$REQUESTED_TAG" ] && [ "$PAST_TARGET" -gt 0 ]; then
   exit 1
 fi
 if [ "${TO_TARGET:-0}" -gt 0 ] && [ "${PAST_TARGET:-0}" -gt 0 ]; then
-  echo "    ! 当前 HEAD 与更新目标 ${TARGET:0:7} 已分叉；拒绝非 fast-forward 更新"
+  echo "    ! HEAD and the update target ${TARGET:0:7} have diverged; refusing a non-fast-forward update"
   exit 1
 fi
 
@@ -811,7 +811,7 @@ if [ -n "$REQUESTED_TAG" ] && {
   exit 1
 fi
 if [ "$BEFORE" = "$AFTER" ]; then
-  echo "    已是最新 / Already up to date"
+  echo "    Already up to date"
 else
   echo "    $BEFORE → $AFTER"
   git log --oneline "$BEFORE..$AFTER" 2>/dev/null | head -10 || true

@@ -174,9 +174,9 @@ const observation = {
   consoleLineCount: lines.length,
   checks,
   nonsecret: {
-    bannerOnConsole: consoleText.includes('已为你自动生成密钥'),
-    bannerLogged: bufferText.includes('已为你自动生成密钥'),
-    persistExplanationLogged: /已写入|写入 \.env 失败/.test(bufferText),
+    bannerOnConsole: consoleText.includes('Keys were generated for you'),
+    bannerLogged: bufferText.includes('Keys were generated for you'),
+    persistExplanationLogged: /Saved to |Could not write \.env/.test(bufferText),
     sentinelLogged: bufferText.includes(SENTINEL),
     sentinelOnDisk: appText.includes(SENTINEL) && errText.includes(SENTINEL),
   },

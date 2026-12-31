@@ -1,13 +1,11 @@
-﻿# WindsurfAPI 系统托盘监督器(零依赖:纯 .NET WinForms NotifyIcon)。
-# 托盘图标 + 右键菜单【打开面板 / 状态 / 重启 / 退出】,双击图标开网页。
-# 监督 node:消息泵(Application.Run)+ 定时器轮询子进程退出,按退出码路由
-# 75/0 重启、连续崩溃 5 次停。用 `cmd /c node ... >> log` 让 cmd 自己抽干 stdout
-# (消息泵下 Register-ObjectEvent 不可靠且可能死锁),$proc.ExitCode 是 node 的
-# 退出码(cmd /c 透传),taskkill /T 杀 cmd 会连 node 一起杀。
+﻿# WindsurfAPI system tray supervisor (no dependencies: plain .NET WinForms NotifyIcon).
+# Tray icon + right-click menu (open dashboard / status / restart / exit); double-click opens the web page.
+# Supervises node: message pump (Application.Run) + a timer that checks whether the child has
+# exited, then acts on the exit code: 75/0 restart, stop after 5 crashes in a row.
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
-# 早期启动追踪 + 顶层错误捕获:hidden/wscript 下无控制台,任何未捕获错误会静默
-# 杀掉进程且不留痕。把致命错误写到 exe 旁的 tray-error.log,便于诊断闪退。
+# Early startup trace + top-level error catch: hidden/wscript has no console, so an uncaught error
+# would end the process silently. Fatal errors go to tray-error.log next to the exe.
 $__traceLog = Join-Path $PSScriptRoot 'tray-error.log'
 function __trace($m) { try { Add-Content -Path $__traceLog -Value ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) -Encoding UTF8 } catch {} }
 __trace 'tray.ps1 start'
@@ -16,10 +14,10 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 __trace 'assemblies loaded'
 
-# 双模式:同目录有 windsurfapi.exe → EXE 模式(零依赖,启单 exe,不需 Node/源码,
-# 用于解压即用的 Windows 分发包);否则 → 源码模式(启 node src\index.js,需本机
-# Node,用于 clone 仓库开发)。EXE 模式下 .env/logs 都在 exe 旁(与 config.js 的
-# dirname(process.execPath) 一致,密码/数据同目录),$Root 即脚本目录。
+# Two modes: windsurfapi.exe in this folder -> EXE mode (no dependencies, starts the single exe,
+# needs neither Node nor source; for the unzip-and-run Windows package); otherwise -> source mode
+# (starts node src\index.js, needs Node; for a cloned repo). In EXE mode .env/logs sit next to the
+# exe (same as dirname(process.execPath) in config.js), and $Root is the script folder.
 $ExePath = Join-Path $PSScriptRoot 'windsurfapi.exe'
 $script:ExeMode = Test-Path $ExePath
 if ($script:ExeMode) {
@@ -35,18 +33,18 @@ $PidFile = Join-Path $LogDir 'windsurfapi.pid'
 # Required before spawning; packaged releases include the same helper.
 Import-Module (Join-Path $PSScriptRoot 'ownership.psm1') -Force -ErrorAction Stop
 
-# 预检:源码模式需要 Node;EXE 模式自带运行时,跳过。
+# Check: source mode needs Node; EXE mode has its own runtime, so skip.
 if (-not $script:ExeMode -and -not (Get-Command node -ErrorAction SilentlyContinue)) {
-  [System.Windows.Forms.MessageBox]::Show('未检测到 Node.js。请从 https://nodejs.org 安装 Node 22.13+ 后重试。（或改用解压即用的 Windows 单 exe 分发包，无需安装 Node）', 'WindsurfAPI', 'OK', 'Error') | Out-Null
+  [System.Windows.Forms.MessageBox]::Show('Node.js was not found. Install Node 22.13+ from https://nodejs.org and try again. (Or use the Windows single-exe package, which does not need Node.)', 'WindsurfAPI', 'OK', 'Error') | Out-Null
   exit 1
 }
 
-# language server 仅 Linux/macOS;托盘默认走纯 HTTP 主路 + 本机绑定。
+# language server is Linux/macOS only; the tray defaults to the pure HTTP path + a local bind.
 if (-not $env:DEVIN_CONNECT -and -not $env:DEVIN_ONLY) { $env:DEVIN_CONNECT = '1' }
 if (-not $env:HOST -and -not $env:BIND_HOST) { $env:HOST = '127.0.0.1' }
 if (-not $env:LOG_LEVEL) { $env:LOG_LEVEL = 'info' }
 
-# 强随机密钥(与 start.ps1 同格式)。
+# Strong random keys (same format as start.ps1).
 function New-Secret([int]$bytes = 24) {
   $buf = New-Object 'System.Byte[]' $bytes
   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -54,7 +52,7 @@ function New-Secret([int]$bytes = 24) {
   return ([Convert]::ToBase64String($buf)) -replace '\+', '-' -replace '/', '_' -replace '=', ''
 }
 
-# 首次引导:无 .env 则生成 API_KEY + DASHBOARD_PASSWORD 并写入(无 BOM)。
+# First run: with no .env, generate API_KEY + DASHBOARD_PASSWORD and write them (no BOM).
 $envPath = Join-Path $Root '.env'
 $genMsg = $null
 if (-not (Test-Path $envPath)) {
@@ -66,8 +64,8 @@ if (-not (Test-Path $envPath)) {
     "API_KEY=$apiKey", "DASHBOARD_PASSWORD=$pw"
   )
   [System.IO.File]::WriteAllText($envPath, ($lines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
-  # .env 存 API_KEY + DASHBOARD_PASSWORD。Windows 默认继承目录 ACL,收紧为仅
-  # 当前用户;失败只警告(best-effort,不能阻止托盘启动)。
+  # .env holds API_KEY + DASHBOARD_PASSWORD. Windows inherits the folder's ACL, so limit it to the
+  # current user; a failure only warns (best effort, must not stop the tray from starting).
   $aclUser = if ($env:USERDOMAIN) { "$env:USERDOMAIN\$env:USERNAME" } else { $env:USERNAME }
   try {
     & icacls $envPath /inheritance:r /grant:r "${aclUser}:(F)" *> $null
@@ -75,11 +73,11 @@ if (-not (Test-Path $envPath)) {
   } catch {
     Write-Warning "icacls could not restrict .env: $($_.Exception.Message)"
   }
-  $genMsg = "已生成并写入 .env:`n`n面板密码 (DASHBOARD_PASSWORD):`n  $pw`n`nAPI Key (API_KEY):`n  $apiKey`n`n请截图妥善保存。"
+  $genMsg = "Generated and saved to .env:`n`nDashboard password (DASHBOARD_PASSWORD):`n  $pw`n`nAPI key (API_KEY):`n  $apiKey`n`nSave them somewhere safe."
 }
 
-# 从 .env 读 PORT / 密码 / API Key(勿硬编码)。每次启动都读,使"复制密码"菜单
-# 在非首次启动时也能用(不只首次生成那一刻)。
+# Read PORT / password / API key from .env (do not hard-code them). Read on every start so the
+# "copy password" menu also works after the first run.
 $Port = 3003
 $script:DashPw = ''
 $script:ApiKey = ''
@@ -90,12 +88,12 @@ foreach ($line in (Get-Content $envPath -EA SilentlyContinue)) {
 }
 $DashUrl = "http://127.0.0.1:$Port/dashboard"
 
-# ─── 监督状态 ───
-$script:proc = $null          # 当前 cmd /c node 子进程
+# ─── Supervisor state ───
+$script:proc = $null          # current child process
 $script:pidTicket = $null
 $script:crashStreak = 0
 $script:MaxCrash = 5
-$script:stopping = $false      # 用户请求退出:退出循环不再重拉
+$script:stopping = $false      # the user asked to exit: do not restart again
 $Date = Get-Date -Format 'yyyy-MM-dd'
 $SupLog = Join-Path $LogDir "supervisor-$Date.log"
 $NodeLog = Join-Path $LogDir "node-$Date.log"
@@ -104,15 +102,15 @@ function Write-Sup([string]$m) {
   Add-Content -Path $SupLog -Value ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) -Encoding UTF8
 }
 
-# 启动一个 node 子进程。直接 spawn node(不经 cmd /c —— 用 ProcessStartInfo 传
-# `>>` 重定向串会被 cmd 误解析报 "syntax incorrect"),CreateNoWindow 无黑窗,
-# 异步事件把 stdout/stderr 抽到 node 日志(消息泵下 Register-ObjectEvent 正常触发)。
-# 直接 spawn node 时 $proc.ExitCode 可靠(与 run.ps1 同法),75/0 路由才成立。
+# Start a node child process. Spawns node directly, not through cmd /c (a `>>` redirect passed via
+# ProcessStartInfo is misread by cmd as "syntax incorrect"). CreateNoWindow = no black window;
+# async events drain stdout/stderr to the node log. With a direct spawn $proc.ExitCode is
+# reliable (same method as run.ps1), which the 75/0 handling depends on.
 $script:nodeEvents = @()
 function Start-Node {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   if ($script:ExeMode) {
-    $psi.FileName = $ExePath           # 单 exe 自带 Node 运行时
+    $psi.FileName = $ExePath           # the single exe has its own Node runtime
     $psi.Arguments = ''
   } else {
     $psi.FileName = 'node'
@@ -123,7 +121,7 @@ function Start-Node {
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
   $psi.CreateNoWindow = $true
-  # 托盘自己负责首次开面板,禁掉子进程再开一次(避免双开浏览器)。
+  # The tray opens the dashboard on first run, so stop the child from opening it again.
   $psi.EnvironmentVariables['WINDSURFAPI_NO_OPEN'] = '1'
   $p = New-Object System.Diagnostics.Process
   $p.StartInfo = $psi
@@ -144,7 +142,7 @@ function Start-Node {
   return $p
 }
 
-# 注销上一次的 stdout/stderr 事件订阅(防跨重启泄漏)。
+# Unregister the previous stdout/stderr events (no leaks across restarts).
 function Clear-NodeEvents {
   foreach ($e in $script:nodeEvents) {
     if ($e) { Unregister-Event -SourceIdentifier $e.Name -EA SilentlyContinue }
@@ -179,13 +177,13 @@ function Stop-Node {
   return $true
 }
 
-# ─── 托盘图标 ───
+# ─── Tray icon ───
 $notify = New-Object System.Windows.Forms.NotifyIcon
-# 用系统图标(零资产依赖);有自带 .ico 则优先。
+# Use a system icon (no assets needed), or the bundled .ico when present.
 $icoPath = Join-Path $PSScriptRoot 'windsurfapi.ico'
 if (Test-Path $icoPath) { $notify.Icon = New-Object System.Drawing.Icon($icoPath) }
 else { $notify.Icon = [System.Drawing.SystemIcons]::Application }
-$notify.Text = "WindsurfAPI  ($DashUrl)"   # 悬浮提示(≤63 字符)
+$notify.Text = "WindsurfAPI  ($DashUrl)"   # tooltip (63 characters at most)
 $notify.Visible = $true
 
 function Open-Dashboard { Start-Process $DashUrl | Out-Null }
@@ -194,36 +192,36 @@ function Notify-Balloon([string]$title, [string]$text) {
   $notify.ShowBalloonTip(4000)
 }
 
-# 复制文本到剪贴板(WinForms Clipboard 需 STA;powershell -File 默认 STA)。
+# Copy text to the clipboard (WinForms Clipboard needs STA; powershell -File defaults to STA).
 function Copy-ToClipboard([string]$text, [string]$label) {
   if ([string]::IsNullOrEmpty($text)) {
-    Notify-Balloon 'WindsurfAPI' "$label 为空(检查 .env)。"
+    Notify-Balloon 'WindsurfAPI' "$label is empty (check .env)."
     return
   }
   try {
     [System.Windows.Forms.Clipboard]::SetText($text)
-    Notify-Balloon 'WindsurfAPI' "$label 已复制到剪贴板。"
+    Notify-Balloon 'WindsurfAPI' "$label copied to the clipboard."
   } catch {
-    # 极少数 STA/剪贴板占用失败:退回用 clip.exe 兜底。
-    try { $text | clip.exe; Notify-Balloon 'WindsurfAPI' "$label 已复制(clip)。" }
-    catch { Notify-Balloon 'WindsurfAPI' "复制失败:$($_.Exception.Message)" }
+    # Rare STA/clipboard-in-use failure: fall back to clip.exe.
+    try { $text | clip.exe; Notify-Balloon 'WindsurfAPI' "$label copied (clip)." }
+    catch { Notify-Balloon 'WindsurfAPI' "Copy failed: $($_.Exception.Message)" }
   }
 }
 
-# ─── 右键菜单 ───
+# ─── Right-click menu ───
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$miOpen = $menu.Items.Add('打开面板 (Open Dashboard)')
-$miCopyPw = $menu.Items.Add('复制面板密码 (Copy Password)')
-$miCopyKey = $menu.Items.Add('复制 API Key (Copy API Key)')
-$miStatus = $menu.Items.Add('状态 (Status)')
-$miRestart = $menu.Items.Add('重启 (Restart)')
-$menu.Items.Add('-') | Out-Null    # 分隔线
-$miExit = $menu.Items.Add('退出 (Exit)')
+$miOpen = $menu.Items.Add('Open dashboard')
+$miCopyPw = $menu.Items.Add('Copy dashboard password')
+$miCopyKey = $menu.Items.Add('Copy API key')
+$miStatus = $menu.Items.Add('Status')
+$miRestart = $menu.Items.Add('Restart')
+$menu.Items.Add('-') | Out-Null    # separator
+$miExit = $menu.Items.Add('Exit')
 $notify.ContextMenuStrip = $menu
 
 $miOpen.Add_Click({ Open-Dashboard })
 $notify.Add_DoubleClick({ Open-Dashboard })
-$miCopyPw.Add_Click({ Copy-ToClipboard $script:DashPw '面板密码 (DASHBOARD_PASSWORD)' })
+$miCopyPw.Add_Click({ Copy-ToClipboard $script:DashPw 'Dashboard password (DASHBOARD_PASSWORD)' })
 $miCopyKey.Add_Click({ Copy-ToClipboard $script:ApiKey 'API Key' })
 
 $miStatus.Add_Click({
@@ -233,14 +231,14 @@ $miStatus.Add_Click({
     $c = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
     $listening = [bool]($c | Where-Object { $_.Port -eq $Port })
   } catch {}
-  $state = if ($running -and $listening) { 'RUNNING' } elseif ($listening) { '监听中(pid 未知)' } else { 'STOPPED' }
-  Notify-Balloon 'WindsurfAPI 状态' "$state`n端口 $Port ($(if($listening){'监听中'}else{'未监听'}))`n$DashUrl"
+  $state = if ($running -and $listening) { 'RUNNING' } elseif ($listening) { 'Listening (pid unknown)' } else { 'STOPPED' }
+  Notify-Balloon 'WindsurfAPI status' "$state`nPort $Port ($(if($listening){'listening'}else{'not listening'}))`n$DashUrl"
 })
 
 $miRestart.Add_Click({
-  Notify-Balloon 'WindsurfAPI' '正在重启…'
+  Notify-Balloon 'WindsurfAPI' 'Restarting…'
   if (-not (Stop-Node)) {
-    Notify-Balloon 'WindsurfAPI' '未能确认子进程退出，未启动第二个实例。'
+    Notify-Balloon 'WindsurfAPI' 'Could not confirm that the child process exited. A second instance was not started.'
     return
   }
   $script:crashStreak = 0
@@ -251,7 +249,7 @@ $miExit.Add_Click({
   $script:stopping = $true
   if (-not (Stop-Node)) {
     $script:stopping = $false
-    Notify-Balloon 'WindsurfAPI' '未能确认子进程退出，托盘继续监督。'
+    Notify-Balloon 'WindsurfAPI' 'Could not confirm that the child process exited. The tray keeps supervising it.'
     return
   }
   $notify.Visible = $false
@@ -259,35 +257,35 @@ $miExit.Add_Click({
   [System.Windows.Forms.Application]::Exit()
 })
 
-# ─── 监督定时器 ───
-# 消息泵下不能阻塞 WaitForExit(会冻结 UI),改用 1s 定时器轮询子进程是否退出,
-# 按退出码路由重启(75/0)或退避(崩溃),连续崩溃 MaxCrash 次弹窗并停。
+# ─── Supervisor timer ───
+# WaitForExit would freeze the UI under the message pump, so a 1s timer checks whether the child has
+# exited, then restarts (75/0) or backs off (crash); after MaxCrash crashes in a row it notifies and stops.
 $script:backoffUntil = [DateTime]::MinValue
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 1000
 $timer.Add_Tick({
   if ($script:stopping) { return }
   if ([DateTime]::Now -lt $script:backoffUntil) { return }
-  if ($script:proc -and -not $script:proc.HasExited) { return }  # 还在跑
+  if ($script:proc -and -not $script:proc.HasExited) { return }  # still running
 
-  # 子进程已退出(或首次尚未启动)。
+  # The child has exited (or was not started yet).
   if ($script:proc) {
     $code = $script:proc.ExitCode
-    Clear-NodeEvents                  # 注销上个进程的 stdout/stderr 订阅
+    Clear-NodeEvents                  # unregister the previous process's stdout/stderr events
     try { [void](Remove-WindsurfApiPidArtifacts -LogDir $LogDir -ExpectedTicket $script:pidTicket) } catch { }
     $script:pidTicket = $null
     $script:proc.Dispose()
     $script:proc = $null
     Write-Sup "node exited code=$code"
     if ($code -eq 75 -or $code -eq 0) {
-      $script:crashStreak = 0        # 面板重启/OTA(75)或优雅(0)→ 重拉
+      $script:crashStreak = 0        # dashboard restart/OTA (75) or graceful (0) -> start again
     } else {
       $script:crashStreak++
       if ($script:crashStreak -ge $script:MaxCrash) {
         Write-Sup "CRASH LOOP x$($script:crashStreak) (last=$code). Stopping."
-        Notify-Balloon 'WindsurfAPI 已停止' "连续 $($script:crashStreak) 次异常退出(码 $code)。多为端口占用/配置错。见 logs\node-$Date.log"
+        Notify-Balloon 'WindsurfAPI stopped' "Exited abnormally $($script:crashStreak) times in a row (code $code). Usually the port is in use or a setting is wrong. See logs\node-$Date.log"
         $script:proc = $null
-        $script:stopping = $true      # 停止重拉,但托盘留着让用户看/退出
+        $script:stopping = $true      # stop restarting, but keep the tray so the user can look or exit
         return
       }
       $script:backoffUntil = [DateTime]::Now.AddSeconds([Math]::Min(2 * $script:crashStreak, 10))
@@ -298,26 +296,26 @@ $timer.Add_Tick({
   $script:proc = Start-Node
 })
 
-# ─── 启动 ───
+# ─── Start ───
 $script:proc = Start-Node
 $timer.Start()
-Notify-Balloon 'WindsurfAPI 已启动' "面板:$DashUrl`n右键托盘图标可打开/重启/退出。"
+Notify-Balloon 'WindsurfAPI started' "Dashboard: $DashUrl`nRight-click the tray icon to open, restart or exit."
 if ($genMsg) {
-  [System.Windows.Forms.MessageBox]::Show($genMsg, 'WindsurfAPI 首次运行', 'OK', 'Information') | Out-Null
-  Start-Process $DashUrl | Out-Null   # 首次自动开面板
+  [System.Windows.Forms.MessageBox]::Show($genMsg, 'WindsurfAPI first run', 'OK', 'Information') | Out-Null
+  Start-Process $DashUrl | Out-Null   # open the dashboard automatically the first time
 }
 
 __trace 'entering message pump'
-# 消息泵:阻塞直到 Exit()。
+# Message pump: blocks until Exit().
 [System.Windows.Forms.Application]::Run()
 
-# 兜底清理(Application.Exit 后)。
+# Final cleanup (after Application.Exit).
 $timer.Stop()
 if (-not (Stop-Node)) { Write-Sup 'Exit cleanup could not verify child exit; ticket preserved.' }
 __trace 'exited cleanly'
 } catch {
   __trace ("FATAL: " + $_.Exception.Message + " @ " + $_.InvocationInfo.ScriptLineNumber)
-  try { [System.Windows.Forms.MessageBox]::Show('WindsurfAPI 托盘启动失败:' + $_.Exception.Message, 'WindsurfAPI', 'OK', 'Error') | Out-Null } catch {}
+  try { [System.Windows.Forms.MessageBox]::Show('WindsurfAPI tray failed to start: ' + $_.Exception.Message, 'WindsurfAPI', 'OK', 'Error') | Out-Null } catch {}
 }
 
 
